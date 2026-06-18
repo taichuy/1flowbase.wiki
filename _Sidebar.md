@@ -1,5 +1,7 @@
 ## Guides
 
+- [GLM-5.2 看图教程](Make-GLM-5.2-See-Images-in-Claude-Code-with-1flowbase-CN)
+- [GLM-5.2 Vision Guide](Make-GLM-5.2-See-Images-in-Claude-Code-with-1flowbase)
 - [Fusion 风格工作流](Fusion-Style-Workflow-CN)
 - [Fusion-Style Workflows](Fusion-Style-Workflow)
 
