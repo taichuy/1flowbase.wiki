@@ -1,5 +1,7 @@
 ## Guides
 
+- [Claude Code Token BOM](Token-Bill-of-Materials-for-Claude-Code-Agents-CN)
+- [Token BOM for Claude Code](Token-Bill-of-Materials-for-Claude-Code-Agents)
 - [智能路由教程](Smart-LLM-Routing-for-AI-Agents-CN)
 - [Smart Routing Guide](Smart-LLM-Routing-for-AI-Agents)
 - [GLM-5.2 看图教程](Make-GLM-5.2-See-Images-in-Claude-Code-with-1flowbase-CN)

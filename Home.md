@@ -4,6 +4,8 @@
 
 ## Featured Guides
 
+- [Claude Code Agent 的 Token BOM：看清一次运行的钱花在哪里](Token-Bill-of-Materials-for-Claude-Code-Agents-CN)
+- [Token Bill of Materials for Claude Code Agents](Token-Bill-of-Materials-for-Claude-Code-Agents)
 - [智能路由：一个模型接口，自动切换到合适的大模型](Smart-LLM-Routing-for-AI-Agents-CN)
 - [Smart LLM Routing for AI Agents: One Endpoint, Many Models](Smart-LLM-Routing-for-AI-Agents)
 - [让 GLM-5.2 在 Claude Code 里看图：用 1flowbase 给文本模型挂载多模态工具](Make-GLM-5.2-See-Images-in-Claude-Code-with-1flowbase-CN)
