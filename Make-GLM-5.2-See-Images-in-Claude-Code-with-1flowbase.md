@@ -302,6 +302,14 @@ GLM-5V-Turbo or another vision model is the eyes.
 
 If you are using GLM-5.2 in Claude Code and need image understanding, do not wait for every client to support every multimodal edge case. Build a 1flowbase workflow, mount the vision model as a tool, publish it as one compatible endpoint, and inspect the trace behind every request.
 
+## Next steps
+
+If this guide was your entry point, the next question is usually cost, routing, or multi-model composition:
+
+- [Token Bill of Materials for Claude Code Agents](Token-Bill-of-Materials-for-Claude-Code-Agents): see where the image workflow spent tokens, cache hits, tool calls, latency, and failed steps.
+- [Smart LLM Routing for AI Agents](Smart-LLM-Routing-for-AI-Agents): route image inspection, cheap subtasks, strong reasoning, and fallback behind one client endpoint.
+- [Fusion-Style Workflows](Fusion-Style-Workflow): turn multiple model perspectives into one observable virtual model.
+
 ## Related links
 
 - [1flowbase repository](https://github.com/taichuy/1flowbase)

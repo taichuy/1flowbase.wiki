@@ -14,6 +14,8 @@
 
 1flowbase 的智能路由不是让用户手动切模型，而是把路由做成一个可发布、可观测的工作流虚拟模型接口。
 
+路由的价值不只是“选一个更便宜的模型”。真正有用的是：你能看到为什么选择这条 route，哪个分支花了 tokens，fallback 发生在哪里，以及最终答案有没有因为这次路由变好。
+
 外部客户端仍然只调用一个模型名。1flowbase 内部可以让主模型调用一个挂载工具，切换到对应分支 LLM，让分支 LLM 使用开放的外部工具完成任务，然后把结果以 tool result 的形式返回给主节点。
 
 ```text
@@ -301,5 +303,6 @@ LLM 路由成本归因
 ## 相关链接
 
 - [1flowbase 仓库](https://github.com/taichuy/1flowbase)
+- [Claude Code Agent 的 Token BOM：看清一次运行的钱花在哪里](Token-Bill-of-Materials-for-Claude-Code-Agents-CN)
 - [让 GLM-5.2 在 Claude Code 里看图：用 1flowbase 给文本模型挂载多模态工具](Make-GLM-5.2-See-Images-in-Claude-Code-with-1flowbase-CN)
 - [Fusion 风格工作流：把多模型评审团发布成一个可观测的虚拟模型](Fusion-Style-Workflow-CN)

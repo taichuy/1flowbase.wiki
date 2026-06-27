@@ -248,6 +248,23 @@ Use a Token BOM when:
 
 If you only need a static proxy, a normal router may be enough. If your endpoint is a workflow, you need the workflow trace.
 
+## Search terms this guide covers
+
+This guide is relevant if you are searching for:
+
+```text
+Claude Code token cost
+Claude Code token usage
+Claude Code cost tracking
+AI agent cost tracing
+hidden token spend
+workflow token breakdown
+LLM routing cost attribution
+agent trace token usage
+cache-hit token cost
+tool callback token cost
+```
+
 ## Try it with 1flowbase
 
 1flowbase is an open-source AI gateway for local agent clients. It lets you publish workflow-backed virtual model endpoints and inspect model calls, node inputs and outputs, tool callbacks, tokens, latency, failures, and cost.

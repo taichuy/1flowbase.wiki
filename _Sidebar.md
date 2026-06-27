@@ -1,13 +1,9 @@
-## Guides
+## Start Here
 
-- [Claude Code Token BOM](Token-Bill-of-Materials-for-Claude-Code-Agents-CN)
-- [Token BOM for Claude Code](Token-Bill-of-Materials-for-Claude-Code-Agents)
-- [智能路由教程](Smart-LLM-Routing-for-AI-Agents-CN)
-- [Smart Routing Guide](Smart-LLM-Routing-for-AI-Agents)
-- [GLM-5.2 看图教程](Make-GLM-5.2-See-Images-in-Claude-Code-with-1flowbase-CN)
-- [GLM-5.2 Vision Guide](Make-GLM-5.2-See-Images-in-Claude-Code-with-1flowbase)
-- [Fusion 风格工作流](Fusion-Style-Workflow-CN)
-- [Fusion-Style Workflows](Fusion-Style-Workflow)
+- Cost trace: [中文](Token-Bill-of-Materials-for-Claude-Code-Agents-CN) / [EN](Token-Bill-of-Materials-for-Claude-Code-Agents)
+- GLM vision: [中文](Make-GLM-5.2-See-Images-in-Claude-Code-with-1flowbase-CN) / [EN](Make-GLM-5.2-See-Images-in-Claude-Code-with-1flowbase)
+- Smart routing: [中文](Smart-LLM-Routing-for-AI-Agents-CN) / [EN](Smart-LLM-Routing-for-AI-Agents)
+- Fusion workflow: [中文](Fusion-Style-Workflow-CN) / [EN](Fusion-Style-Workflow)
 
 ## Project
 

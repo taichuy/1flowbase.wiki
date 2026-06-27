@@ -248,6 +248,25 @@ Token BOM 可见之后，你可以做更好的 routing 和 workflow 决策：
 
 如果你只需要静态 proxy，普通 router 可能够用。只要 endpoint 背后是 workflow，就应该有 workflow trace。
 
+## 这篇教程覆盖的搜索词
+
+如果你在搜索下面这些问题，这篇教程就是对应场景：
+
+```text
+Claude Code token cost
+Claude Code token usage
+Claude Code cost tracking
+Claude Code 成本追踪
+Claude Code token 用量
+AI agent cost tracing
+hidden token spend
+workflow token breakdown
+LLM routing cost attribution
+agent trace token usage
+cache-hit token cost
+tool callback token cost
+```
+
 ## 用 1flowbase 试试
 
 1flowbase 是面向本地 AI agent clients 的开源 AI gateway。它可以把 workflow 发布成 virtual model endpoint，并观察 model calls、node inputs/outputs、tool callbacks、tokens、latency、failures 和 cost。

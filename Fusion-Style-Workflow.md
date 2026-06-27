@@ -153,4 +153,10 @@ OpenRouter Fusion proved that multi-model synthesis is useful.
 1flowbase makes that workflow controllable, observable, reusable, and publishable.
 ```
 
+## Related guides
+
+- [Token Bill of Materials for Claude Code Agents](Token-Bill-of-Materials-for-Claude-Code-Agents): inspect where a compound workflow spent tokens, latency, tool calls, and failures.
+- [Smart LLM Routing for AI Agents](Smart-LLM-Routing-for-AI-Agents): route tasks, fallback, and branch tools behind one client-facing endpoint.
+- [Make GLM-5.2 See Images in Claude Code with 1flowbase](Make-GLM-5.2-See-Images-in-Claude-Code-with-1flowbase): use the same workflow pattern for multimodal coding tasks.
+
 If you are building AI agents, coding agents, research assistants, or internal knowledge workflows, the Fusion template is a good starting point: let multiple models think independently, then let 1flowbase show you what happened at every step.

@@ -14,6 +14,8 @@ Customers should not configure every provider, key, model, and routing rule them
 
 Smart routing in 1flowbase solves this by turning routing into a workflow-backed virtual model endpoint.
 
+Routing is not useful only because it picks a cheaper model. It is useful when you can see why a route was chosen, which branch spent the tokens, where fallback happened, and whether the final answer improved.
+
 The external client still calls one model name. Behind that endpoint, 1flowbase can let the main model call a mounted routing tool, switch to a branch LLM, allow that branch LLM to use external tools, and return the result back to the main node as a tool result.
 
 ```text
@@ -300,5 +302,6 @@ If you are building AI agents, coding agents, or model-powered products, smart r
 ## Related links
 
 - [1flowbase repository](https://github.com/taichuy/1flowbase)
+- [Token Bill of Materials for Claude Code Agents](Token-Bill-of-Materials-for-Claude-Code-Agents)
 - [Make GLM-5.2 See Images in Claude Code with 1flowbase](Make-GLM-5.2-See-Images-in-Claude-Code-with-1flowbase)
 - [Fusion-Style Workflows: Publish a Multi-Model Panel as an Observable Virtual Model](Fusion-Style-Workflow)

@@ -315,6 +315,14 @@ GLM-5V-Turbo 或其他视觉模型负责看图。
 
 如果你正在用 GLM-5.2 跑 Claude Code，又希望它能处理截图、设计稿、图表或 PDF 页面，不需要等所有客户端原生支持每一种多模态链路。用 1flowbase 把视觉模型挂成工具，发布成一个兼容接口，再用日志看清每一次请求背后发生了什么。
 
+## 下一步
+
+如果这篇是你的入口，下一步通常会关心成本、路由或多模型组合：
+
+- [Claude Code Agent 的 Token BOM：看清一次运行的钱花在哪里](Token-Bill-of-Materials-for-Claude-Code-Agents-CN)：查看图片工作流的 tokens、cache hit、工具调用、延迟和失败步骤。
+- [智能路由：一个模型接口，自动切换到合适的大模型](Smart-LLM-Routing-for-AI-Agents-CN)：把图片检查、便宜子任务、强模型推理和 fallback 放在同一个客户端接口背后。
+- [Fusion 风格工作流：把多模型评审团发布成一个可观测的虚拟模型](Fusion-Style-Workflow-CN)：把多个模型视角组合成一个可观测的虚拟模型。
+
 ## 相关链接
 
 - [1flowbase GitHub 仓库](https://github.com/taichuy/1flowbase)

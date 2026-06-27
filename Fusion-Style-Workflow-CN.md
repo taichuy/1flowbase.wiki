@@ -153,4 +153,10 @@ OpenRouter Fusion 证明了多模型合成有价值。
 1flowbase 让这种工作流变得可控、可观测、可复用、可发布。
 ```
 
+## 相关教程
+
+- [Claude Code Agent 的 Token BOM：看清一次运行的钱花在哪里](Token-Bill-of-Materials-for-Claude-Code-Agents-CN)：查看复合工作流里的 tokens、延迟、工具调用和失败步骤。
+- [智能路由：一个模型接口，自动切换到合适的大模型](Smart-LLM-Routing-for-AI-Agents-CN)：把任务路由、fallback 和分支工具放在同一个客户端接口背后。
+- [让 GLM-5.2 在 Claude Code 里看图：用 1flowbase 给文本模型挂载多模态工具](Make-GLM-5.2-See-Images-in-Claude-Code-with-1flowbase-CN)：把同一套工作流模式用于多模态 coding 任务。
+
 如果你正在构建 AI Agent、Coding Agent、研究助手或内部知识工作流，Fusion 风格模板可以作为一个起点：先让多个模型独立思考，再让 1flowbase 帮你看清每一步发生了什么。
