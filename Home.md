@@ -24,6 +24,11 @@ Start from the problem you are trying to solve.
 - [Fusion 风格工作流：把多模型评审团发布成一个可观测的虚拟模型](Fusion-Style-Workflow-CN) / [English](Fusion-Style-Workflow)
 - Use this when a task benefits from multiple model perspectives, review branches, synthesis, and visible token/cost tradeoffs.
 
+## Design Schema UI For Plugins And System Pages
+
+- [Schema UI 分层：画布节点、系统页面与插件设置页的边界](Schema-UI-Layering-CN)
+- Use this when deciding whether a schema belongs to canvas node UI, overlay containers, system page blocks, or plugin configuration forms.
+
 ## Useful Links
 
 - [1flowbase repository](https://github.com/taichuy/1flowbase)
