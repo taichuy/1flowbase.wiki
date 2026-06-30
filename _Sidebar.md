@@ -5,6 +5,7 @@
 - Smart routing: [中文](Smart-LLM-Routing-for-AI-Agents-CN) / [EN](Smart-LLM-Routing-for-AI-Agents)
 - Fusion workflow: [中文](Fusion-Style-Workflow-CN) / [EN](Fusion-Style-Workflow)
 - Schema UI layering: [中文](Schema-UI-Layering-CN)
+- Multi-agent workspaces: [中文](Git-Workspaces-for-Multi-Agent-Development-CN)
 
 ## Project
 

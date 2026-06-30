@@ -29,6 +29,11 @@ Start from the problem you are trying to solve.
 - [Schema UI 分层：画布节点、系统页面与插件设置页的边界](Schema-UI-Layering-CN)
 - Use this when deciding whether a schema belongs to canvas node UI, overlay containers, system page blocks, or plugin configuration forms.
 
+## Run Multiple Coding Agents In Parallel
+
+- [Git 工作空间与多 Agent 并发开发手册](Git-Workspaces-for-Multi-Agent-Development-CN)
+- Use this when multiple Codex / Claude Code / agent workers need isolated worktrees, ports, databases, logs, and merge gates.
+
 ## Useful Links
 
 - [1flowbase repository](https://github.com/taichuy/1flowbase)
