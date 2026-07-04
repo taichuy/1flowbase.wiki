@@ -1,40 +1,72 @@
 # 1flowbase Wiki
 
-1flowbase is an open-source virtual model gateway for local AI agent clients. It helps you build workflow-backed model endpoints and inspect what happened behind each request.
+1flowbase is an open-source AI gateway for local agent clients. It lets Claude Code, Codex, OpenCode, Cline, Continue, and SDKs call one normal model endpoint while 1flowbase runs an observable workflow behind it.
 
-Start from the problem you are trying to solve.
+Use 1flowbase when you want to publish a workflow as an OpenAI-compatible or Claude-compatible virtual model, combine multiple models behind one endpoint, mount vision or specialist models as tools, and inspect traces, tokens, latency, failures, and cost for every run.
 
-## See Where Claude Code Or Agents Spend Tokens
+```text
+Agent client -> one virtual model endpoint -> workflow -> trace / tokens / cost -> final answer
+```
 
-- [Claude Code Agent 的 Token BOM：看清一次运行的钱花在哪里](Token-Bill-of-Materials-for-Claude-Code-Agents-CN) / [English](Token-Bill-of-Materials-for-Claude-Code-Agents)
-- Use this when you need cost, cache-hit, tool callback, routing, latency, failure, and per-run trace visibility.
+## Start Here
 
-## Make GLM-5.2 Handle Images In Claude Code
+| Goal | Read this first |
+| --- | --- |
+| Install or upgrade 1flowbase | [Repository quickstart](https://github.com/taichuy/1flowbase#installation-or-upgrade) |
+| Make a text coding model understand screenshots | [让 GLM-5.2 在 Claude Code 里看图](Make-GLM-5.2-See-Images-in-Claude-Code-with-1flowbase-CN) / [English](Make-GLM-5.2-See-Images-in-Claude-Code-with-1flowbase) |
+| Publish a multi-model reviewer as one endpoint | [Fusion 风格工作流](Fusion-Style-Workflow-CN) / [English](Fusion-Style-Workflow) |
+| Route one client endpoint across several models | [智能路由](Smart-LLM-Routing-for-AI-Agents-CN) / [English](Smart-LLM-Routing-for-AI-Agents) |
+| Understand token usage and agent cost | [Claude Code Agent 的 Token BOM](Token-Bill-of-Materials-for-Claude-Code-Agents-CN) / [English](Token-Bill-of-Materials-for-Claude-Code-Agents) |
 
-- [让 GLM-5.2 在 Claude Code 里看图：用 1flowbase 给文本模型挂载多模态工具](Make-GLM-5.2-See-Images-in-Claude-Code-with-1flowbase-CN) / [English](Make-GLM-5.2-See-Images-in-Claude-Code-with-1flowbase)
-- Use this when a strong text coding model needs screenshots, UI images, charts, PDFs, or design context.
+## What 1flowbase Is
 
-## Route One Client Endpoint Across Multiple Models
+1flowbase is not only a model proxy and not only a workflow canvas.
 
-- [智能路由：一个模型接口，自动切换到合适的大模型](Smart-LLM-Routing-for-AI-Agents-CN) / [English](Smart-LLM-Routing-for-AI-Agents)
-- Use this when the client should call one model name, while 1flowbase handles provider choice, branch tools, fallback, route reason, and trace.
+| Category | Typical behavior | 1flowbase difference |
+| --- | --- | --- |
+| LLM gateway / model router | Route one request to one provider or model | Compose multiple models, tools, verifiers, and formatters into one workflow-backed virtual model |
+| AI workflow builder | Build an app-specific AI workflow | Publish that workflow as OpenAI-compatible and Claude-compatible model APIs |
+| Agent framework | Code agent graphs in a framework | Provide a visual runtime, endpoint publishing, execution logs, and token visibility |
+| Observability tool | Show traces or aggregate token totals | Connect cost and latency to workflow nodes, branch models, tool callbacks, and failures |
 
-## Build A Fusion-Style Multi-Model Workflow
+## Core Use Cases
 
-- [Fusion 风格工作流：把多模型评审团发布成一个可观测的虚拟模型](Fusion-Style-Workflow-CN) / [English](Fusion-Style-Workflow)
-- Use this when a task benefits from multiple model perspectives, review branches, synthesis, and visible token/cost tradeoffs.
+### Add Vision To Text-First Coding Models
 
-## Design Schema UI For Plugins And System Pages
+Use this when GLM-5.2, DeepSeek, or another strong text model should remain the main coding model, while images, screenshots, charts, PDFs, or UI mockups are routed to a mounted vision model.
+
+- [中文指南](Make-GLM-5.2-See-Images-in-Claude-Code-with-1flowbase-CN)
+- [English guide](Make-GLM-5.2-See-Images-in-Claude-Code-with-1flowbase)
+
+### Build A Fusion-Style Multi-Model Reviewer
+
+Use this when a task benefits from independent model perspectives, branch review, synthesis, and visible token/cost tradeoffs.
+
+- [中文指南](Fusion-Style-Workflow-CN)
+- [English guide](Fusion-Style-Workflow)
+
+### Route Work Across Models Behind One Endpoint
+
+Use this when clients should call one model name while 1flowbase handles routing, fallback, branch tools, provider choice, route reason, and trace logs.
+
+- [中文指南](Smart-LLM-Routing-for-AI-Agents-CN)
+- [English guide](Smart-LLM-Routing-for-AI-Agents)
+
+### Inspect Agent Token Cost
+
+Use this when Claude Code or another agent client feels expensive, slow, or opaque, and you need a per-run breakdown of model calls, cache-hit tokens, tool callbacks, routed work, latency, and failure state.
+
+- [中文指南](Token-Bill-of-Materials-for-Claude-Code-Agents-CN)
+- [English guide](Token-Bill-of-Materials-for-Claude-Code-Agents)
+
+## Engineering Notes
 
 - [Schema UI 分层：画布节点、系统页面与插件设置页的边界](Schema-UI-Layering-CN)
-- Use this when deciding whether a schema belongs to canvas node UI, overlay containers, system page blocks, or plugin configuration forms.
-
-## Run Multiple Coding Agents In Parallel
-
 - [Git 工作空间与多 Agent 并发开发手册](Git-Workspaces-for-Multi-Agent-Development-CN)
-- Use this when multiple Codex / Claude Code / agent workers need isolated worktrees, ports, databases, logs, and merge gates.
 
-## Useful Links
+## Project Links
 
 - [1flowbase repository](https://github.com/taichuy/1flowbase)
+- [Installation and upgrade](https://github.com/taichuy/1flowbase#installation-or-upgrade)
 - [Issues and feature requests](https://github.com/taichuy/1flowbase/issues)
+- [Latest release](https://github.com/taichuy/1flowbase/releases)

@@ -1,13 +1,26 @@
-## Start Here
+## 1flowbase Wiki
 
-- Cost trace: [中文](Token-Bill-of-Materials-for-Claude-Code-Agents-CN) / [EN](Token-Bill-of-Materials-for-Claude-Code-Agents)
+- [Home](Home)
+
+## Quickstart
+
+- [Install / upgrade](https://github.com/taichuy/1flowbase#installation-or-upgrade)
+- [Run from source](https://github.com/taichuy/1flowbase#run-from-source)
+
+## Use Cases
+
 - GLM vision: [中文](Make-GLM-5.2-See-Images-in-Claude-Code-with-1flowbase-CN) / [EN](Make-GLM-5.2-See-Images-in-Claude-Code-with-1flowbase)
-- Smart routing: [中文](Smart-LLM-Routing-for-AI-Agents-CN) / [EN](Smart-LLM-Routing-for-AI-Agents)
 - Fusion workflow: [中文](Fusion-Style-Workflow-CN) / [EN](Fusion-Style-Workflow)
-- Schema UI layering: [中文](Schema-UI-Layering-CN)
-- Multi-agent workspaces: [中文](Git-Workspaces-for-Multi-Agent-Development-CN)
+- Smart routing: [中文](Smart-LLM-Routing-for-AI-Agents-CN) / [EN](Smart-LLM-Routing-for-AI-Agents)
+- Token BOM: [中文](Token-Bill-of-Materials-for-Claude-Code-Agents-CN) / [EN](Token-Bill-of-Materials-for-Claude-Code-Agents)
+
+## Engineering
+
+- [Schema UI layering](Schema-UI-Layering-CN)
+- [Multi-agent workspaces](Git-Workspaces-for-Multi-Agent-Development-CN)
 
 ## Project
 
 - [Repository](https://github.com/taichuy/1flowbase)
+- [Releases](https://github.com/taichuy/1flowbase/releases)
 - [Issues](https://github.com/taichuy/1flowbase/issues)
