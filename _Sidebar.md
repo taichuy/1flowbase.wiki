@@ -16,6 +16,7 @@
 
 ## Engineering
 
+- [Console route registry](Console-Route-Registry-Route-Registration-CN)
 - [Schema UI layering](Schema-UI-Layering-CN)
 - [Multi-agent workspaces](Git-Workspaces-for-Multi-Agent-Development-CN)
 

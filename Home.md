@@ -61,6 +61,7 @@ Use this when Claude Code or another agent client feels expensive, slow, or opaq
 
 ## Engineering Notes
 
+- [Console Route Registry 路由注册指南](Console-Route-Registry-Route-Registration-CN)
 - [Schema UI 分层：画布节点、系统页面与插件设置页的边界](Schema-UI-Layering-CN)
 - [Git 工作空间与多 Agent 并发开发手册](Git-Workspaces-for-Multi-Agent-Development-CN)
 
