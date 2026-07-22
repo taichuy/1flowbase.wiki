@@ -8,10 +8,7 @@ Use 1flowbase when you want to publish a workflow as an OpenAI-compatible or Cla
 Agent client -> one virtual model endpoint -> workflow -> trace / tokens / cost -> final answer
 ```
 
-## License
 
-- [Software License and Rights Notice (English)](1flowbase-License-Agreement)
-- [1flowbase 软件许可与权利声明（中文）](1flowbase%E2%80%90License%E2%80%90Agreement_cn)
 
 ## Start Here
 
@@ -76,3 +73,8 @@ Use this when Claude Code or another agent client feels expensive, slow, or opaq
 - [Installation and upgrade](https://github.com/taichuy/1flowbase#installation-or-upgrade)
 - [Issues and feature requests](https://github.com/taichuy/1flowbase/issues)
 - [Latest release](https://github.com/taichuy/1flowbase/releases)
+
+## License
+
+- [Software License and Rights Notice (English)](1flowbase-License-Agreement)
+- [1flowbase 软件许可与权利声明（中文）](1flowbase%E2%80%90License%E2%80%90Agreement_cn)
