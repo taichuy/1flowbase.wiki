@@ -69,5 +69,6 @@ Use this when Claude Code or another agent client feels expensive, slow, or opaq
 
 - [1flowbase repository](https://github.com/taichuy/1flowbase)
 - [Installation and upgrade](https://github.com/taichuy/1flowbase#installation-or-upgrade)
+- [Software License and Rights Notice](1flowbase-License-Agreement) / [中文](1flowbase%E2%80%90License%E2%80%90Agreement_cn)
 - [Issues and feature requests](https://github.com/taichuy/1flowbase/issues)
 - [Latest release](https://github.com/taichuy/1flowbase/releases)
