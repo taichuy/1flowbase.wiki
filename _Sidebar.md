@@ -7,6 +7,11 @@
 - [Install / upgrade](https://github.com/taichuy/1flowbase#installation-or-upgrade)
 - [Run from source](https://github.com/taichuy/1flowbase#run-from-source)
 
+## License
+
+- [English](1flowbase-License-Agreement)
+- [中文](1flowbase%E2%80%90License%E2%80%90Agreement_cn)
+
 ## Use Cases
 
 - GLM vision: [中文](Make-GLM-5.2-See-Images-in-Claude-Code-with-1flowbase-CN) / [EN](Make-GLM-5.2-See-Images-in-Claude-Code-with-1flowbase)
