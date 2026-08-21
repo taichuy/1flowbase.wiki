@@ -15,6 +15,7 @@ Agent client -> one virtual model endpoint -> workflow -> trace / tokens / cost 
 | Goal | Read this first |
 | --- | --- |
 | Install or upgrade 1flowbase | [Repository quickstart](https://github.com/taichuy/1flowbase#installation-or-upgrade) |
+| Reset a Docker production root identity without changing its UID | [保留 UID 重置 root 账号、邮箱和密码](Docker-Production-Root-Identity-Reset-CN) |
 | Make a text coding model understand screenshots | [让 GLM-5.2 在 Claude Code 里看图](Make-GLM-5.2-See-Images-in-Claude-Code-with-1flowbase-CN) / [English](Make-GLM-5.2-See-Images-in-Claude-Code-with-1flowbase) |
 | Publish a multi-model reviewer as one endpoint | [Fusion 风格工作流](Fusion-Style-Workflow-CN) / [English](Fusion-Style-Workflow) |
 | Route one client endpoint across several models | [智能路由](Smart-LLM-Routing-for-AI-Agents-CN) / [English](Smart-LLM-Routing-for-AI-Agents) |

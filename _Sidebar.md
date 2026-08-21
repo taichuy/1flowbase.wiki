@@ -6,6 +6,7 @@
 
 - [Install / upgrade](https://github.com/taichuy/1flowbase#installation-or-upgrade)
 - [Run from source](https://github.com/taichuy/1flowbase#run-from-source)
+- [Docker root identity reset（中文）](Docker-Production-Root-Identity-Reset-CN)
 
 ## License
 
