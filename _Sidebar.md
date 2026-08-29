@@ -22,6 +22,8 @@
 
 ## Engineering
 
+- [架构目录](Architecture-CN)
+- [请求架构与调用生命周期](Request-Architecture-and-Invocation-Lifecycle-CN)
 - [Console route registry](Console-Route-Registry-Route-Registration-CN)
 - [Schema UI layering](Schema-UI-Layering-CN)
 - [Multi-agent workspaces](Git-Workspaces-for-Multi-Agent-Development-CN)
