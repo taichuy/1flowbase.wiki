@@ -3,9 +3,12 @@
 ## 文档状态
 
 - 语言：中文
-- 架构状态：目标架构；`beta` 实现持续审计中
+- 架构状态：Canonical Interface 生产闭环已在 `beta` 实现；全量旧 Route 按等价证据逐步迁移
 - 关联议题：[#1944 请求生命周期、Extension Space、Runtime 与依赖全景](https://github.com/taichuy/1flowbase/issues/1944)
 - 上级目录：[1flowbase 架构目录](Architecture-CN)
+- 产品 Assembly：`beta@50bf34b87108af8bbd65bf54bc1aee3c8bd7cb6a`
+- Fresh QA Assembly：`beta@c6728eebd509da8cd6866b00663ca5fc97d68bcc`
+- 审计结果：`REVIEW_PASS`，Blocking/High/Medium 均为 0
 
 本文回答一个核心问题：一次请求从 HTTP、MCP 或内部入口进入 1flowbase 后，经过哪些确定阶段，最终如何产生业务结果、流式事件、错误和可审计 Receipt。
 
@@ -37,33 +40,32 @@ Receipt：实际经历了什么阶段和终态
 
 ## 当前请求入口事实
 
-当前后端存在多个入口族，并非所有请求已经共享一条统一代码管线：
+当前后端存在多个入口族。已迁移路径共享 Canonical Interface 语义和 Invocation Lifecycle；尚未迁移的 Route 继续使用原有兼容链，并非所有请求已经合并成同一个物理函数：
 
 ```text
-┌─────────────────────────────────────────────────────────────┐
-│                        Request Sources                      │
-├──────────────┬──────────────┬──────────────┬────────────────┤
-│ Console HTTP │ Public Auth  │ Application  │ MCP / Internal │
-│ Cookie/APIKey│ Anonymous    │ App API Key  │ User API Key   │
-└──────┬───────┴──────┬───────┴──────┬───────┴───────┬────────┘
-       │              │              │               │
-       ▼              ▼              ▼               ▼
- Router/Middleware  Auth Adapter   API Adapter    MCP Adapter
-       │              │              │               │
-       └──────────────┴───────┬──────┴───────────────┘
-                              ▼
-                  Application / Control Plane
-                              │
-                              ▼
-                   Domain / Repository / Runtime
-                              │
-                              ▼
-                  HTTP / Stream / MCP Projection
+HTTP / SSE / WebSocket / MCP / Internal / Worker
+                         │
+                         ▼
+                 Static Protocol Adapter
+                         │
+              ┌────────────┴────────────┐
+              ▼                         ▼
+   已迁移 Canonical Path          未迁移 Compatibility Path
+   Frozen Binding / Plan          原 middleware / Route / Service
+              │                         │
+              ▼                         │
+ AuthN → AuthZ → Admission → Hooks      │
+              │                         │
+              ▼                         ▼
+      Typed Handler ───────────────→ Application / Domain / Runtime
+                                                │
+                                                ▼
+                              Terminal/Result → Protocol Projection
 ```
 
-目标不是把 Cookie、HTTP Header、MCP JSON 或 Runtime Host 塞进同一个万能上下文，而是统一协议无关的 Interface 语义和 Invocation Lifecycle。
+统一的不是 Cookie、HTTP Header、MCP JSON 或 Runtime Host，而是协议无关的 Interface 语义和 Invocation Lifecycle。
 
-## 目标总架构
+## 当前 Canonical Interface 总架构
 
 ```text
 ┌────────────────────────────────────────────────────────────────────┐
@@ -98,6 +100,34 @@ Receipt：实际经历了什么阶段和终态
 │ Repository / Transaction / Orchestration / RuntimeExecutionPort    │
 └────────────────────────────────────────────────────────────────────┘
 ```
+
+当前生产执行链为：
+
+```text
+Static Protocol Route
+→ Frozen Protocol Binding
+→ Activated BuiltIn/Trusted HostExtension Authentication Factory
+→ credential → sealed Public/User/Application Principal
+→ Compiled Invocation Plan
+→ Core Authorization → ordered extension vetoes
+→ Core Admission → ordered extension vetoes
+→ Before Hooks
+→ exactly-one typed Handler
+→ After / Failure / Completion
+→ Terminal Receipt
+→ Protocol Projection
+```
+
+### 已验证的四类生产路径
+
+| 入口族 | Principal / 协议 | 已验证内容 |
+| --- | --- | --- |
+| Public login instances | `PublicPrincipal` / HTTP | Definition、Binding、AuthN、Handler、DTO/error projection |
+| Console host infrastructure providers | `UserPrincipal` / HTTP + MCP + Internal | 单一 AuthN owner、Core AuthZ、HostExtension factory、每请求一次 session lookup |
+| Application Native | `ApplicationPrincipal` / async、blocking、server-stream | Runtime dispatch、stream event、terminal、attempt/generation 冻结 |
+| MCP User API key | `UserPrincipal` / MCP JSON-RPC | User API key AuthN、canonical result/error/continuation projection |
+
+这四类路径证明同一套 contract/lifecycle 可以跨协议工作，不表示所有历史 Route 已经迁移。
 
 ## 核心对象
 
@@ -324,12 +354,19 @@ Domain Event / Outbox
 
 ## 当前实施说明
 
-本页描述目标架构，不把“类型已经存在”视为“生产闭环已经完成”。当前 `beta` 实现仍需持续核对：
+#1944 已不再只是目标类型设计，下列链路已进入生产 Composition Root：
 
-- Kernel 是否按明确 `binding_id` 和 protocol 解析 Plan；
-- Public、User、Application 是否来自统一发布的 Catalog Snapshot；
-- Extension Registration 是否真正编译为可执行 Extension Plan；
-- Runtime/SSE 是否在完整 Invocation 结束后才标记 Terminal 和 Projected；
-- Receipt 是否记录真实 Binding、Plan、Attempt 和 generation。
+- Kernel 按明确 `binding_id` 和 protocol 解析冻结 Plan；
+- Public、User、Application Principal 由激活的 Authentication factory 产生，原始 credential 不进入 Handler、Receipt 或普通插件；
+- Authorization、Admission、Hook 和 exactly-one Handler 从 Registry 发布为可执行计划；
+- Runtime/SSE 执行冻结 attempt 和 generation，stream event 与 exactly-one terminal 分离；
+- Receipt 保留 Binding、Plan、Attempt 和 generation 等真实执行身份；
+- Trusted HostExtension Authentication 已完成 manifest → Effective Graph → native factory catalog → Registry → static Route 闭环；
+- 缺失、多余、重复或 identity/contract 不匹配在 Router/Catalog publish 前 fail closed。
 
-最终完成状态以 #1944 的冻结候选、代码审计和集中 QA Receipt 为准。
+仍需区分两件事：
+
+1. **架构闭环已实现**：Canonical Interface 已有真实生产路径和集中 QA 证据。
+2. **全量 Route 迁移未声称完成**：未迁移 Route 保留原有 middleware/Service 链，后续必须继续证明功能等价后再切换。
+
+完成证据以 #1944、`docs/architecture/1944-interface-lifecycle-assembly-receipt.md` 与冻结 QA Assembly 为准。
