@@ -38,7 +38,43 @@ Attempt：由哪个具体目标执行
 Receipt：实际经历了什么阶段和终态
 ```
 
-## 当前请求入口事实
+## 统一逻辑架构
+
+所有已接入 Canonical Interface 的请求，无论来自 HTTP、SSE、MCP、Internal 还是 Worker，在协议边界之后都进入同一套逻辑架构：
+
+```mermaid
+flowchart TB
+    Sources["Request Sources<br/>HTTP / SSE / WebSocket / MCP / Internal / Worker"]
+    Adapters["Protocol Adapters<br/>解析协议、提取短生命周期 Credential、投影结果"]
+
+    subgraph Canonical["Canonical Interface Plane"]
+        Resolve["Binding Resolve<br/>binding_id + protocol"]
+        Plan["Frozen Compiled Invocation Plan<br/>Definition + Binding + AuthN + AuthZ + Admission + Hooks + Handler"]
+        AuthN["PrincipalEstablished<br/>Credential → sealed Principal"]
+        AuthZ["Authorized<br/>Core decision → ordered extension vetoes"]
+        Admission["Admitted<br/>Core decision → ordered extension vetoes"]
+        Before["Prepared<br/>typed Before Hooks"]
+        Dispatch["Dispatched<br/>freeze Attempt / Target / Generation"]
+        Terminal["Terminal Receipt<br/>Completed / Rejected / Failed / Cancelled"]
+    end
+
+    Graph["Boot Snapshot / Effective Extension Graph"] --> Plan
+    Sources --> Adapters --> Resolve --> Plan --> AuthN --> AuthZ --> Admission --> Before --> Dispatch
+    Dispatch --> Handler["exactly-one Typed Handler"]
+    Handler --> App["Application Use Case"] --> Domain["Domain Invariant"]
+    Domain --> Execution["Repository / Transaction / Orchestration / RuntimeExecutionPort"]
+    Execution --> Post["PostProcessed<br/>After / Failure / Completion"] --> Terminal
+    Resolve -. reject / cancel .-> Terminal
+    AuthN -. reject / cancel .-> Terminal
+    AuthZ -. reject / cancel .-> Terminal
+    Admission -. reject / cancel .-> Terminal
+    Before -. reject / cancel .-> Terminal
+    Terminal --> Projection["Protocol Projection<br/>HTTP / Stream / MCP / Internal Result"]
+```
+
+这张图是统一架构。协议差异只存在于 Adapter/Projection，业务差异只存在于 typed Handler 之后。Interface Plane 统一身份、权限、准入、插件阶段、执行计划和终态，不统一 Cookie、HTTP 对象、数据库事务或 Runtime Host。
+
+## 当前迁移状态（不是总架构）
 
 当前后端存在多个入口族。已迁移路径共享 Canonical Interface 语义和 Invocation Lifecycle；尚未迁移的 Route 继续使用原有兼容链，并非所有请求已经合并成同一个物理函数：
 
@@ -65,7 +101,7 @@ HTTP / SSE / WebSocket / MCP / Internal / Worker
 
 统一的不是 Cookie、HTTP Header、MCP JSON 或 Runtime Host，而是协议无关的 Interface 语义和 Invocation Lifecycle。
 
-## 当前 Canonical Interface 总架构
+## 统一架构的四个责任平面
 
 ```text
 ┌────────────────────────────────────────────────────────────────────┐
