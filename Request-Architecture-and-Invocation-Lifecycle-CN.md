@@ -91,7 +91,7 @@ HTTP / SSE / WebSocket / MCP / Internal / Worker
                          │
               ┌────────────┴────────────┐
               ▼                         ▼
-   已迁移 Canonical Path          未迁移 Compatibility Path
+   已迁移 Canonical Path          临时未迁移 Direct Route Path
    Frozen Binding / Plan          原 middleware / Route / Service
               │                         │
               ▼                         │
@@ -105,6 +105,17 @@ HTTP / SSE / WebSocket / MCP / Internal / Worker
 ```
 
 统一的不是 Cookie、HTTP Header、MCP JSON 或 Runtime Host，而是协议无关的 Interface 语义和 Invocation Lifecycle。
+
+这张双路径图只描述迁移中的当前事实，不是允许长期共存的目标架构。最终硬约束是：所有外部业务接口进入 Canonical Path，业务 Direct Route bypass 归零；非业务的协议/运维入口也必须进入同一 External Endpoint Catalog 的显式 Control 分类，不能保持未分类状态。
+
+```text
+Final Target
+├─ Business Invocation → 100% Canonical Interface Lifecycle
+├─ Protocol / Operational Control → 100% explicit classification
+├─ UNCLASSIFIED = 0
+├─ Business Direct Route bypass = 0
+└─ production fallback / dual-run / 双写 = 0
+```
 
 ### 当前入口到统一生命周期的实际映射
 
