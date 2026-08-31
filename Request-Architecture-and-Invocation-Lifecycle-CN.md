@@ -3,12 +3,14 @@
 ## 文档状态
 
 - 语言：中文
-- 架构状态：Canonical Interface 生产闭环已在 `beta` 实现；全量旧 Route 按等价证据逐步迁移
+- 架构状态：Canonical Interface 生产闭环与 Compatibility Route Family 迁移已在 `beta` 实现；其余旧 Route 继续按等价证据逐步迁移
 - 关联议题：[#1944 请求生命周期、Extension Space、Runtime 与依赖全景](https://github.com/taichuy/1flowbase/issues/1944)
+- Compatibility Route 迁移：[#1958](https://github.com/taichuy/1flowbase/issues/1958)
 - 上级目录：[1flowbase 架构目录](Architecture-CN)
-- 产品 Assembly：`beta@50bf34b87108af8bbd65bf54bc1aee3c8bd7cb6a`
-- Fresh QA Assembly：`beta@c6728eebd509da8cd6866b00663ca5fc97d68bcc`
-- 审计结果：`REVIEW_PASS`，Blocking/High/Medium 均为 0
+- 当前 `beta` 文档 HEAD：`fee6ae814b28e5136305fd545613520419608c21`
+- 最新被测产品 Assembly：`beta@d5620f942eef6e9c5c770eaa3a471cd3f40f4ee6`
+- 官方插件基线：`main@8bf11605b02a0df8dd01271875f1ec3d182c0d3a`
+- 审计结果：`QA_PASS with non-causal frontend timing warning`；Blocking 0 / High 0 / Warning 3
 
 本文回答一个核心问题：一次请求从 HTTP、MCP 或内部入口进入 1flowbase 后，经过哪些确定阶段，最终如何产生业务结果、流式事件、错误和可审计 Receipt。
 
@@ -44,7 +46,7 @@ Receipt：实际经历了什么阶段和终态
 
 ```mermaid
 flowchart TB
-    Sources["Request Sources<br/>HTTP / SSE / WebSocket / MCP / Internal / Worker"]
+    Sources["Current Request Sources<br/>HTTP / SSE / WebSocket / MCP / bounded Internal"]
     Adapters["Protocol Adapters<br/>解析协议、提取短生命周期 Credential、投影结果"]
 
     subgraph Canonical["Canonical Interface Plane"]
@@ -70,13 +72,16 @@ flowchart TB
     Admission -. reject / cancel .-> Terminal
     Before -. reject / cancel .-> Terminal
     Terminal --> Projection["Protocol Projection<br/>HTTP / Stream / MCP / Internal Result"]
+
+    Hold["HOLD<br/>Background Worker / Schedule<br/>尚未注册为 Interface"]
+    Hold -. future binding .-> Resolve
 ```
 
 这张图是统一架构。协议差异只存在于 Adapter/Projection，业务差异只存在于 typed Handler 之后。Interface Plane 统一身份、权限、准入、插件阶段、执行计划和终态，不统一 Cookie、HTTP 对象、数据库事务或 Runtime Host。
 
 ## 当前迁移状态（不是总架构）
 
-当前后端存在多个入口族。已迁移路径共享 Canonical Interface 语义和 Invocation Lifecycle；尚未迁移的 Route 继续使用原有兼容链，并非所有请求已经合并成同一个物理函数：
+当前后端存在多个入口族。#1944 建立了统一生产闭环，#1958 又把 OpenAI、Anthropic、WebSocket、Public sign-in 和 `/api/ex/*` 迁入同一 Dynamic Interface Registry。尚未迁移的 Route 继续使用原有链，并非所有请求已经合并成同一个物理函数：
 
 ```text
 HTTP / SSE / WebSocket / MCP / Internal / Worker
@@ -100,6 +105,40 @@ HTTP / SSE / WebSocket / MCP / Internal / Worker
 ```
 
 统一的不是 Cookie、HTTP Header、MCP JSON 或 Runtime Host，而是协议无关的 Interface 语义和 Invocation Lifecycle。
+
+### 当前入口到统一生命周期的实际映射
+
+```mermaid
+flowchart LR
+    subgraph Ingress["Static Protocol Ingress"]
+        Public["Public HTTP<br/>login instances / sign-in"]
+        Console["Console HTTP<br/>host infrastructure"]
+        App["Application HTTP<br/>Native / OpenAI / Anthropic / api-ex"]
+        Stream["Streaming<br/>SSE / WebSocket"]
+        MCP["MCP JSON-RPC<br/>User API key"]
+        Internal["Bounded Internal Binding<br/>host infrastructure"]
+    end
+
+    Snapshot["ExtensionBootSnapshot<br/>Effective Graph + Dynamic Interface Registry"]
+    Resolve["Frozen Binding Resolve"]
+    AuthN["Activated AuthN Factory<br/>sealed Principal"]
+    Kernel["InterfaceInvocationKernel<br/>AuthZ → Admission → Hooks"]
+    Handler["exactly-one Typed Handler"]
+    Target["Application / Domain / RuntimeExecutionPort"]
+    Receipt["exactly-one Terminal Receipt"]
+    Project["HTTP / SSE / WebSocket / MCP Projection"]
+
+    Public --> Resolve
+    Console --> Resolve
+    App --> Resolve
+    Stream --> Resolve
+    MCP --> Resolve
+    Internal --> Resolve
+    Snapshot --> Resolve
+    Resolve --> AuthN --> Kernel --> Handler --> Target --> Receipt --> Project
+```
+
+协议 Route 仍是静态的；插件或 Registry 不在请求期间动态创建 Axum Route。启动期先把 Definition、Binding、Authentication activation、Decision、Hook 与 Handler 编译进 `ExtensionBootSnapshot`，请求期只解析并执行冻结计划。
 
 ## 统一架构的四个责任平面
 
@@ -154,16 +193,20 @@ Static Protocol Route
 → Protocol Projection
 ```
 
-### 已验证的四类生产路径
+### 已验证的生产路径
 
 | 入口族 | Principal / 协议 | 已验证内容 |
 | --- | --- | --- |
 | Public login instances | `PublicPrincipal` / HTTP | Definition、Binding、AuthN、Handler、DTO/error projection |
+| Public sign-in | `PublicPrincipal` / HTTP unary | `AuthKernel`、Session、Terminal Receipt、`Set-Cookie` projection；缺失 Boot Snapshot 时 fail closed |
 | Console host infrastructure providers | `UserPrincipal` / HTTP + MCP + Internal | 单一 AuthN owner、Core AuthZ、HostExtension factory、每请求一次 session lookup |
 | Application Native | `ApplicationPrincipal` / async、blocking、server-stream | Runtime dispatch、stream event、terminal、attempt/generation 冻结 |
+| OpenAI / Anthropic compatibility | `ApplicationPrincipal` / blocking + SSE | frozen compatibility binding、原协议 mapper、Runtime dispatch、error/event/terminal projection |
+| Native / Responses WebSocket | `ApplicationPrincipal` / server-stream | socket 只保留 sealed Principal；resume/cancel 与 terminal 进入同一计划 |
+| `/api/ex/*` | `UserPrincipal` / HTTP unary | 单一 AuthN/CSRF owner、row scope、sync/async Handler 与 Runtime dispatch |
 | MCP User API key | `UserPrincipal` / MCP JSON-RPC | User API key AuthN、canonical result/error/continuation projection |
 
-这四类路径证明同一套 contract/lifecycle 可以跨协议工作，不表示所有历史 Route 已经迁移。
+这些路径证明同一套 contract/lifecycle 可以跨协议工作，不表示所有历史 Route 已经迁移。Internal/background workflow schedule 仍为 `HOLD`，当前 Assembly 没有对应 Interface registration。
 
 ## 核心对象
 
@@ -390,7 +433,7 @@ Domain Event / Outbox
 
 ## 当前实施说明
 
-#1944 已不再只是目标类型设计，下列链路已进入生产 Composition Root：
+#1944 与 #1958 已不再只是目标类型设计，下列链路已进入生产 Composition Root：
 
 - Kernel 按明确 `binding_id` 和 protocol 解析冻结 Plan；
 - Public、User、Application Principal 由激活的 Authentication factory 产生，原始 credential 不进入 Handler、Receipt 或普通插件；
@@ -399,10 +442,68 @@ Domain Event / Outbox
 - Receipt 保留 Binding、Plan、Attempt 和 generation 等真实执行身份；
 - Trusted HostExtension Authentication 已完成 manifest → Effective Graph → native factory catalog → Registry → static Route 闭环；
 - 缺失、多余、重复或 identity/contract 不匹配在 Router/Catalog publish 前 fail closed。
+- OpenAI Chat/Responses/Compact、Anthropic Messages、SSE、Native/Responses WebSocket 已进入 frozen compatibility bindings；
+- Public sign-in 已进入 typed unary mutation，Cookie 只在 Terminal Receipt 之后由 HTTP Route 投影；
+- `/api/ex/*` 已进入 User Principal typed Handler，旧的重复 session/CSRF owner 已删除；
+- raw bearer stream wrapper、Route-local compatibility executor、WebSocket credential-to-header 旁路不再进入生产编译。
 
 仍需区分两件事：
 
 1. **架构闭环已实现**：Canonical Interface 已有真实生产路径和集中 QA 证据。
-2. **全量 Route 迁移未声称完成**：未迁移 Route 保留原有 middleware/Service 链，后续必须继续证明功能等价后再切换。
+2. **Compatibility Route Family 已迁移**：#1958 覆盖的 blocking、SSE、WebSocket、Public sign-in 和 `/api/ex/*` 已完成等价切换。
+3. **全量 Route 迁移仍未声称完成**：不在 Coverage Inventory 的旧 Route 保留原有 middleware/Service 链；Internal/background workflow schedule 继续 `HOLD`。
 
-完成证据以 #1944、`docs/architecture/1944-interface-lifecycle-assembly-receipt.md` 与冻结 QA Assembly 为准。
+## 当前代码模块与依赖方向
+
+```mermaid
+flowchart TB
+    Router["api-server Router / Protocol Routes"]
+    Boot["api-server ExtensionBootSnapshot<br/>Composition Root"]
+    Runtime["interface-runtime<br/>Definition / Binding / Registry / Kernel / Receipt"]
+    Access["access-control + Authentication Ports"]
+    Adapter["Typed Handler Adapters"]
+    Control["control-plane / Application Services"]
+    Domain["domain"]
+    Repo["control-plane-contracts<br/>Repository Ports"]
+    Storage["storage-durable-postgres"]
+    Orch["orchestration-runtime"]
+    RuntimePort["runtime-core<br/>RuntimeExecutionPort"]
+    Host["runtime-extension-host<br/>InProcess Backend"]
+    Plugin["plugin-framework<br/>Effective Extension Graph"]
+
+    Plugin --> Boot
+    Boot --> Router
+    Boot --> Runtime
+    Router --> Runtime
+    Runtime --> Access
+    Runtime --> Adapter
+    Adapter --> Control
+    Control --> Domain
+    Control --> Repo
+    Storage --> Repo
+    Control --> Orch
+    Orch --> RuntimePort
+    Host --> RuntimePort
+```
+
+依赖不变量：
+
+- `interface-runtime` 不依赖 Axum、Control Plane 实现、Storage、Plugin Framework 或 Runtime Host；
+- Route/Protocol Adapter 不直接持有 PostgreSQL Store、Host Registry 或 Runtime Host 内部类型；
+- `control-plane` 持有业务状态与事务入口，不解析 Cookie、SSE 或 MCP transport；
+- Orchestration 只持有 `RuntimeExecutionPort`，完整 Runtime Backend 只在 `api-server` Composition Root exactly-one 绑定；
+- `RuntimeExtensionHost` 是当前唯一 InProcess Runtime 真值，未来 Remote Backend 只能替换 Composition Root binding；
+- `compile_extension_boot_snapshot` 是 api-server Composition Root/integration helper，不是 Plugin SDK 或跨 crate 通用 Port。
+
+## 最新完成证据
+
+- #1944：Canonical Interface Definition、Binding、Principal、AuthN/AuthZ/Admission、Hook、Handler 与 Receipt 生产闭环；
+- #1958：Compatibility Route Family 功能等价迁移；
+- 最终被测产品 Assembly：`beta@d5620f942eef6e9c5c770eaa3a471cd3f40f4ee6`；
+- API Server：1215/1215，Frontstage 7/7，Health 4/4；
+- 有效登录：200 + CSRF token + `Set-Cookie`；无效登录：401 且无 Cookie；缺少 Boot Snapshot：500 且无 Cookie；
+- 最终 settled QA：20 direct PASS + 1 `PASS_WITH_EXACT_RERUN`，0 product failures，0 unrun，2551/0；
+- CIM-AC-001～CIM-AC-012 均为 candidate GREEN；
+- `SAME_ROOT_RECURRED=NO`。
+
+正式证据以 #1944、#1958、`docs/architecture/1944-interface-lifecycle-assembly-receipt.md`、`docs/architecture/1958-compatibility-interface-migration-assembly-receipt.md` 与上述冻结 Assembly 为准。
