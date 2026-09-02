@@ -1,34 +1,6 @@
 # 请求架构与 Interface Invocation 生命周期
 
-## 文档状态
-
-- 语言：中文
-- 架构状态：#1944 Canonical Interface 内核、#1958 Compatibility Route Family 与 #1963 全量外部接口迁移已在 `beta` 完成 candidate-bound 工程验收；等待 Root #1893 用户验收
-- 关联议题：[#1944 请求生命周期、Extension Space、Runtime 与依赖全景](https://github.com/taichuy/1flowbase/issues/1944)
-- Compatibility Route 迁移：[#1958](https://github.com/taichuy/1flowbase/issues/1958)
-- 全量 External Interface 迁移：[#1963](https://github.com/taichuy/1flowbase/issues/1963)
-- 上级目录：[1flowbase 架构目录](Architecture-CN)
-- 当前 `beta` 候选 HEAD：`f800e6f1787008eb2416c25ea100392be7b0e13a`
-- 冻结产品 Assembly：`beta@f800e6f1787008eb2416c25ea100392be7b0e13a`
-- 官方插件基线：`main@8bf11605b02a0df8dd01271875f1ec3d182c0d3a`
-- 最新审计结果：`QA_PASS`；EIL-001～EIL-010 全部 GREEN，#1963 进入 `phase:user-acceptance`
-
 本文回答一个核心问题：一次请求从 HTTP、MCP 或内部入口进入 1flowbase 后，经过哪些确定阶段，最终如何产生业务结果、流式事件、错误和可审计 Receipt。
-
-### 2026-09-02 exact-SHA GitHub Actions 最终验收
-
-修复候选以精确 SHA `beta@f800e6f1787008eb2416c25ea100392be7b0e13a` 运行 GitHub Actions：
-
-- apps Clippy 定向门禁：[run 33629715074](https://github.com/taichuy/1flowbase/actions/runs/33629715074)，`success`；
-- 完整 `quality gate(scope=ci)`：[run 33630129465](https://github.com/taichuy/1flowbase/actions/runs/33630129465)，workflow `success`，aggregate `status=passed / exitCode=0`；
-- 34 个预期 quality scope 全部 `passed`；完整 workflow 的 `single-scope-gate` 按设计跳过，不属于未运行验收项；
-- External Endpoint Catalog 的生产 Assembly `UNCLASSIFIED=0`，Runtime Model Route 一致性测试 `14/14`，此前 12 个动态 Route 漏分类已闭合；
-- API、ACL、Runtime、Storage、migration、stream、MCP、AI Gateway、React Doctor、Clippy、static、tooling 与 coverage 全部通过；AI Gateway 全协议验证为 `282 requests / 0 contract failures / 0 advisory failures`；
-- coverage：control-plane lines `82.87%`、orchestration-runtime `89.60%`、storage-postgres `86.21%`、frontend lines `69.22%`。
-
-此前 [run 33593891310](https://github.com/taichuy/1flowbase/actions/runs/33593891310) 暴露的 Runtime Model 分类、Clippy、static、coverage 与 React Doctor 调用参数问题，已由上述精确候选验证取代。EIL-001～EIL-009 的冻结候选证据保持有效，EIL-010 现已 GREEN。
-
-当前准确结论是：全量外部接口迁移已完成工程验收，迁移后的功能完整性在冻结自动化矩阵范围内成立；#1963 与 Root #1893 仍保持 OPEN，等待用户完成最终验收。镜像漏洞与既有 warning 继续按独立安全/维护治理处理，不反向改变本次接口迁移结论。
 
 ## 第一性原理
 
@@ -460,7 +432,7 @@ Domain Event / Outbox
 8. Interface Completion 不冒充 Domain Event 或 Outbox delivery truth。
 9. 迁移前后必须保持外部 API、权限、数据、Runtime 和插件行为等价。
 
-## 当前实施说明
+## 生产实现
 
 #1944 与 #1958 已不再只是目标类型设计，下列链路已进入生产 Composition Root：
 
@@ -476,11 +448,11 @@ Domain Event / Outbox
 - `/api/ex/*` 已进入 User Principal typed Handler，旧的重复 session/CSRF owner 已删除；
 - raw bearer stream wrapper、Route-local compatibility executor、WebSocket credential-to-header 旁路不再进入生产编译。
 
-仍需区分两件事：
+实施范围分为三步：
 
 1. **架构闭环已实现**：Canonical Interface 已有真实生产路径和集中 QA 证据。
 2. **Compatibility Route Family 已迁移**：#1958 覆盖的 blocking、SSE、WebSocket、Public sign-in 和 `/api/ex/*` 已完成等价切换。
-3. **全量 Route 迁移仍未声称完成**：不在 Coverage Inventory 的旧 Route 保留原有 middleware/Service 链；Internal/background workflow schedule 继续 `HOLD`。
+3. **全量外部接口迁移已完成工程验收**：#1963 覆盖其余外部 Business Route；Internal/background workflow schedule 不属于外部接口迁移范围，继续 `HOLD`。
 
 ## 当前代码模块与依赖方向
 
@@ -524,15 +496,13 @@ flowchart TB
 - `RuntimeExtensionHost` 是当前唯一 InProcess Runtime 真值，未来 Remote Backend 只能替换 Composition Root binding；
 - `compile_extension_boot_snapshot` 是 api-server Composition Root/integration helper，不是 Plugin SDK 或跨 crate 通用 Port。
 
-## 最新完成证据
+## 附录：实施状态与关联 Issue
 
-- #1944：Canonical Interface Definition、Binding、Principal、AuthN/AuthZ/Admission、Hook、Handler 与 Receipt 生产闭环；
-- #1958：Compatibility Route Family 功能等价迁移；
-- 最终被测产品 Assembly：`beta@d5620f942eef6e9c5c770eaa3a471cd3f40f4ee6`；
-- API Server：1215/1215，Frontstage 7/7，Health 4/4；
-- 有效登录：200 + CSRF token + `Set-Cookie`；无效登录：401 且无 Cookie；缺少 Boot Snapshot：500 且无 Cookie；
-- 最终 settled QA：20 direct PASS + 1 `PASS_WITH_EXACT_RERUN`，0 product failures，0 unrun，2551/0；
-- CIM-AC-001～CIM-AC-012 均为 candidate GREEN；
-- `SAME_ROOT_RECURRED=NO`。
+- [#1944](https://github.com/taichuy/1flowbase/issues/1944)：建立 Canonical Interface、Principal、Lifecycle、Extension Plan 与 Receipt 内核。
+- [#1958](https://github.com/taichuy/1flowbase/issues/1958)：迁移 Compatibility Route Family，并证明外部行为等价。
+- [#1963](https://github.com/taichuy/1flowbase/issues/1963)：完成其余外部接口分类与迁移；`UNCLASSIFIED=0`，业务旁路和生产双路径为 0。
+- [#1893](https://github.com/taichuy/1flowbase/issues/1893)：上层 Root，负责最终用户验收与整体结算。
 
-正式证据以 #1944、#1958、`docs/architecture/1944-interface-lifecycle-assembly-receipt.md`、`docs/architecture/1958-compatibility-interface-migration-assembly-receipt.md` 与上述冻结 Assembly 为准。
+当前候选为 `beta@f800e6f1787008eb2416c25ea100392be7b0e13a`。[完整 GitHub Actions](https://github.com/taichuy/1flowbase/actions/runs/33630129465) 已通过：aggregate `passed / exitCode 0`，34 个预期 quality scope 全部通过。#1963 与 #1893 保持 OPEN，状态为 `phase:user-acceptance`。
+
+上级目录：[1flowbase 架构目录](Architecture-CN)。
