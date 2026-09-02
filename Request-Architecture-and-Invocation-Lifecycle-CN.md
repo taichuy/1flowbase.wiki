@@ -3,32 +3,32 @@
 ## 文档状态
 
 - 语言：中文
-- 架构状态：#1944 Canonical Interface 内核与 #1958 Compatibility Route Family 已在 `beta` 实现；#1963 全量外部接口迁移候选的远端验收未通过，当前不能宣称迁移完成
+- 架构状态：#1944 Canonical Interface 内核、#1958 Compatibility Route Family 与 #1963 全量外部接口迁移已在 `beta` 完成 candidate-bound 工程验收；等待 Root #1893 用户验收
 - 关联议题：[#1944 请求生命周期、Extension Space、Runtime 与依赖全景](https://github.com/taichuy/1flowbase/issues/1944)
 - Compatibility Route 迁移：[#1958](https://github.com/taichuy/1flowbase/issues/1958)
 - 全量 External Interface 迁移：[#1963](https://github.com/taichuy/1flowbase/issues/1963)
 - 上级目录：[1flowbase 架构目录](Architecture-CN)
-- 当前 `beta` 治理 HEAD：`2a39c972f05b7a0d8c49efe7a38af0184ec8ebb4`
-- 冻结产品 Assembly：`beta@2792e691217f5a88078bff479bfde4058a9ced8b`
+- 当前 `beta` 候选 HEAD：`f800e6f1787008eb2416c25ea100392be7b0e13a`
+- 冻结产品 Assembly：`beta@f800e6f1787008eb2416c25ea100392be7b0e13a`
 - 官方插件基线：`main@8bf11605b02a0df8dd01271875f1ec3d182c0d3a`
-- 最新审计结果：`QA_FAIL`；EIL-010 保持 RED，#1963 继续处于实现阶段
+- 最新审计结果：`QA_PASS`；EIL-001～EIL-010 全部 GREEN，#1963 进入 `phase:user-acceptance`
 
 本文回答一个核心问题：一次请求从 HTTP、MCP 或内部入口进入 1flowbase 后，经过哪些确定阶段，最终如何产生业务结果、流式事件、错误和可审计 Receipt。
 
-### 2026-09-02 exact-SHA GitHub Actions 验收
+### 2026-09-02 exact-SHA GitHub Actions 最终验收
 
-本轮按照固定 SHA 在 GitHub Actions 分别执行完整 `quality gate(scope=ci)`：
+修复候选以精确 SHA `beta@f800e6f1787008eb2416c25ea100392be7b0e13a` 运行 GitHub Actions：
 
-- `beta@2a39c972f05b7a0d8c49efe7a38af0184ec8ebb4`：[run 33593891310](https://github.com/taichuy/1flowbase/actions/runs/33593891310)，workflow `failure`，aggregate `status=failed / exitCode=1`；
-- `main@7ef145c33841e58f8dcab5376f17cbb4aaad723d`：[run 33593895083](https://github.com/taichuy/1flowbase/actions/runs/33593895083)，workflow `failure`，aggregate `status=failed / exitCode=1`；
-- 两边 React Doctor 都因手工触发未提供 `react_doctor_base` 而失败，这是共同的 workflow 调用配置问题，不能用于归因 beta 产品回归，但按冻结结算规则仍使 workflow 不满足 `conclusion=success`；
-- 33 个共同产物 scope 中，main 全部通过，beta 有 9 个失败；main 独有的 `repo-backend-test-plugin-runner` 与 `coverage-backend-plugin-runner` 是 `plugin-runner → RuntimeExtensionHost` 的预期拓扑差异，不计作 beta 普通漏跑。
+- apps Clippy 定向门禁：[run 33629715074](https://github.com/taichuy/1flowbase/actions/runs/33629715074)，`success`；
+- 完整 `quality gate(scope=ci)`：[run 33630129465](https://github.com/taichuy/1flowbase/actions/runs/33630129465)，workflow `success`，aggregate `status=passed / exitCode=0`；
+- 34 个预期 quality scope 全部 `passed`；完整 workflow 的 `single-scope-gate` 按设计跳过，不属于未运行验收项；
+- External Endpoint Catalog 的生产 Assembly `UNCLASSIFIED=0`，Runtime Model Route 一致性测试 `14/14`，此前 12 个动态 Route 漏分类已闭合；
+- API、ACL、Runtime、Storage、migration、stream、MCP、AI Gateway、React Doctor、Clippy、static、tooling 与 coverage 全部通过；AI Gateway 全协议验证为 `282 requests / 0 contract failures / 0 advisory failures`；
+- coverage：control-plane lines `82.87%`、orchestration-runtime `89.60%`、storage-postgres `86.21%`、frontend lines `69.22%`。
 
-决定性产品阻断是 beta 在 AI Gateway 全协议环境启动 `api-server` 时发现 12 个 Runtime Model HTTP 路由为 `UNCLASSIFIED` 并 fail closed。它说明此前 `1058 / 472 / 584 / 2 / 0` 的静态/受限 fixture 没有覆盖远端环境中的动态 Runtime Model descriptor。API server 因此没有进入 RuntimeExtensionHost provenance、wire audit、SSE/WebSocket 与 callback retry 的完整运行验证。
+此前 [run 33593891310](https://github.com/taichuy/1flowbase/actions/runs/33593891310) 暴露的 Runtime Model 分类、Clippy、static、coverage 与 React Doctor 调用参数问题，已由上述精确候选验证取代。EIL-001～EIL-009 的冻结候选证据保持有效，EIL-010 现已 GREEN。
 
-此外，beta 三组 Clippy、backend static、log-query contract 与 coverage 门禁相对 main 新增失败；API merged coverage 为 `53.94% < 60%`，storage coverage 为 `49.32% < 65%`，而 main storage coverage 为 `89.97%`。beta 前端临时 Vite 服务超时和 PostgreSQL `XX000` OID 错误更像 CI/fixture 偶发，需与确定性产品和治理阻断分开处理。
-
-因此当前准确结论是：结构迁移和既有受限 fixture 已接近闭合，但全量外部接口迁移尚未完成，迁移后的 AI/Runtime 主路径功能完整性尚未取得 candidate-bound 证明。不得结算 EIL-010。
+当前准确结论是：全量外部接口迁移已完成工程验收，迁移后的功能完整性在冻结自动化矩阵范围内成立；#1963 与 Root #1893 仍保持 OPEN，等待用户完成最终验收。镜像漏洞与既有 warning 继续按独立安全/维护治理处理，不反向改变本次接口迁移结论。
 
 ## 第一性原理
 
