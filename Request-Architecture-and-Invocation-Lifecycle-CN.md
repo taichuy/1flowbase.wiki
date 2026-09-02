@@ -2,6 +2,9 @@
 
 本文回答一个核心问题：一次请求从 HTTP、MCP 或内部入口进入 1flowbase 后，经过哪些确定阶段，最终如何产生业务结果、流式事件、错误和可审计 Receipt。
 
+> [!NOTE]
+> 本文的架构描述是长期约束；“当前实施覆盖”只对冻结候选 `beta@f800e6f1787008eb2416c25ea100392be7b0e13a` 及其 2026-09-02 验收证据负责，不自动证明其后的 `beta` 提交。架构决策以仓库 ADR 为准，迁移过程与失败历史以 Assembly Receipt 为准，候选验收以 candidate-bound GitHub Actions 与关联 Issue 的最终结算为准。
+
 ## 第一性原理
 
 一次后端调用必须能够回答：
@@ -53,12 +56,18 @@ flowchart TB
     Dispatch --> Handler["exactly-one Typed Handler"]
     Handler --> App["Application Use Case"] --> Domain["Domain Invariant"]
     Domain --> Execution["Repository / Transaction / Orchestration / RuntimeExecutionPort"]
-    Execution --> Post["PostProcessed<br/>After / Failure / Completion"] --> Terminal
-    Resolve -. reject / cancel .-> Terminal
-    AuthN -. reject / cancel .-> Terminal
-    AuthZ -. reject / cancel .-> Terminal
-    Admission -. reject / cancel .-> Terminal
-    Before -. reject / cancel .-> Terminal
+    Execution --> Outcome{"Target outcome"}
+    Outcome -->|success| After["PostProcessed<br/>After Hooks"]
+    Outcome -->|failed / rejected| Failure["Failure Hooks"]
+    Outcome -->|cancelled| Completion["Completion Hooks<br/>observe intended terminal"]
+    After --> Completion
+    Failure --> Completion
+    Completion --> Terminal
+    Resolve -. unresolved; no hook plan .-> Terminal
+    AuthN -. reject / cancel .-> Completion
+    AuthZ -. reject / cancel .-> Completion
+    Admission -. reject / cancel .-> Completion
+    Before -. reject / cancel .-> Completion
     Terminal --> Projection["Protocol Projection<br/>HTTP / Stream / MCP / Internal Result"]
 
     Hold["HOLD<br/>Background Worker / Schedule<br/>尚未注册为 Interface"]
@@ -67,12 +76,12 @@ flowchart TB
 
 这张图是统一架构。协议差异只存在于 Adapter/Projection，业务差异只存在于 typed Handler 之后。Interface Plane 统一身份、权限、准入、插件阶段、执行计划和终态，不统一 Cookie、HTTP 对象、数据库事务或 Runtime Host。
 
-## 当前迁移状态（不是总架构）
+## 当前实施覆盖（截至 `beta@f800e6f`；非目标架构定义）
 
 当前后端存在多个入口族。#1944 建立统一生产闭环，#1958 迁移 Compatibility Route Family，#1963 已把剩余外部业务入口装配进同一 Dynamic Interface Registry。不同协议仍保留各自静态 Adapter，但外部业务执行不再保留 Direct Route bypass：
 
 ```text
-HTTP / SSE / WebSocket / MCP / Internal / Worker
+HTTP / SSE / WebSocket / MCP / bounded Internal
                          │
                          ▼
                  Static Protocol Adapter
@@ -96,7 +105,9 @@ HTTP / SSE / WebSocket / MCP / Internal / Worker
 
 统一的不是 Cookie、HTTP Header、MCP JSON 或 Runtime Host，而是协议无关的 Interface 语义和 Invocation Lifecycle。
 
-当前产品候选已经满足该目标结构，但最终交付仍以远端 candidate-bound 门禁结算为准。内部 Background Worker / Schedule 仍保持 HOLD，等待独立的 Internal/System Principal 与 durable retry/ack 决策，不在“全部外部业务接口”范围内。
+冻结产品候选已经满足该目标结构，并已通过远端 candidate-bound 工程验收；#1963 与 Root #1893 仍保持 `phase:user-acceptance`。这里的“全部”严格指 External Endpoint Catalog 中的外部业务入口：Protocol / Operational Control 进入显式分类但不冒充业务 Invocation；内部 Background Workflow / Schedule 不在本轮全集中。
+
+`Worker` 需要区分两个角色：Runtime Worker 是 `Dispatched` 之后的执行目标，已经进入冻结 Attempt；Background Workflow / Schedule 是主动发起调用的入口，当前仍保持 `HOLD`，等待独立的 Internal/System Principal 与 durable retry/ack 决策。解除 HOLD 由 Root #1893 后续拆分独立 Issue，不由本页默认扩张迁移范围。
 
 ```text
 Final Target
@@ -146,8 +157,8 @@ flowchart LR
 ```text
 ┌────────────────────────────────────────────────────────────────────┐
 │                         Protocol Adapters                          │
-│ HTTP / SSE / WebSocket / MCP / Internal / Worker                  │
-│ 解析协议、建立 Principal、投影协议结果                             │
+│ HTTP / SSE / WebSocket / MCP / bounded Internal                  │
+│ 解析协议、提取短生命周期 Credential、投影协议结果                   │
 └──────────────────────────────┬─────────────────────────────────────┘
                                │
                                ▼
@@ -189,7 +200,9 @@ Static Protocol Route
 → Core Admission → ordered extension vetoes
 → Before Hooks
 → exactly-one typed Handler
-→ After / Failure / Completion
+→ success: After Hooks
+  failed/rejected: Failure Hooks
+→ Completion Hooks（观察预定终态）
 → Terminal Receipt
 → Protocol Projection
 ```
@@ -207,7 +220,7 @@ Static Protocol Route
 | `/api/ex/*` | `UserPrincipal` / HTTP unary | 单一 AuthN/CSRF owner、row scope、sync/async Handler 与 Runtime dispatch |
 | MCP User API key | `UserPrincipal` / MCP JSON-RPC | User API key AuthN、canonical result/error/continuation projection |
 
-这些路径证明同一套 contract/lifecycle 可以跨协议工作，不表示所有历史 Route 已经迁移。Internal/background workflow schedule 仍为 `HOLD`，当前 Assembly 没有对应 Interface registration。
+这些是代表性生产路径，不是完整 Endpoint Catalog 清单。完整清单已经结算“全部外部业务入口”；历史 Internal/background workflow schedule 不属于该全集，仍为 `HOLD`，当前 Assembly 没有对应 Interface registration。
 
 ## 核心对象
 
@@ -342,6 +355,31 @@ Terminal
 
 `Completed` 不等于 `Projected`。业务可能已经成功提交，但 HTTP 序列化或网络发送失败；此时不能把业务状态伪装成未发生。
 
+## Output、Error 与协议投影
+
+Canonical Interface 必须先形成协议无关的结果，再由 Binding 投影到 HTTP、SSE、WebSocket 或 MCP：
+
+```text
+Canonical Invocation Result
+├─ Unary Output
+├─ Stream Events + exactly-one Terminal
+├─ Target Error
+│  └─ 业务目标在 Interface contract 中声明的 typed error
+└─ Platform Failure
+   ├─ unknown_binding / contract_mismatch
+   ├─ authentication / authorization / admission rejected
+   ├─ deadline_elapsed / cancelled
+   └─ target_unavailable
+
+Protocol Projection
+├─ HTTP status / response body
+├─ SSE event / terminal event
+├─ WebSocket frame
+└─ MCP result / error code
+```
+
+HTTP status、SSE event name 与 MCP error code 不是 canonical error identity。Target Error 和 Platform Failure 必须先稳定分类，再由对应 Binding 投影；敏感 output/error 字段按照 canonical policy 在日志与协议边界统一脱敏。Projection 失败不会反向改写已经形成的 Terminal Receipt 或已提交的业务事实。
+
 ## Resolve-time 与 Dispatch-time 冻结
 
 一次 Invocation 有两次不同的时间冻结。
@@ -367,6 +405,8 @@ Dispatch-time Pin
 - 已经 Dispatch 的 Attempt 继续使用原 generation，直到完成、失败或取消；
 - retry 创建新的 Attempt，不能复用旧 Attempt ID。
 
+这里定义的是身份不变量：retry 必须产生新的 Attempt ID 和递增 ordinal，不得覆盖已 Dispatch 的 Attempt。本页不据此宣称 Kernel 已拥有 durable retry 调度或多 Attempt 历史聚合；Background Workflow / Schedule 的 durable retry/ack 仍属于前述 `HOLD`。
+
 ## 插件在生命周期中的位置
 
 ```text
@@ -385,14 +425,15 @@ Prepared             ← interface.before
 Dispatched
    │
 Executing            ← interface.handler
-   │
-PostProcessed        ← interface.after
-   │
-Failed               ← interface.failure
-   │
-Terminal             ← interface.completion
-   │
-Projected
+   ├─ success ───────→ PostProcessed ← interface.after
+   ├─ failed/rejected→ FailureObserved ← interface.failure
+   └─ cancelled
+             │
+             ▼
+CompletionObserved   ← interface.completion（观察所有预定终态）
+             │
+             ▼
+Terminal Receipt → Projected
 ```
 
 每项插件贡献必须声明：
@@ -502,7 +543,22 @@ flowchart TB
 - [#1958](https://github.com/taichuy/1flowbase/issues/1958)：迁移 Compatibility Route Family，并证明外部行为等价。
 - [#1963](https://github.com/taichuy/1flowbase/issues/1963)：完成其余外部接口分类与迁移；`UNCLASSIFIED=0`，业务旁路和生产双路径为 0。
 - [#1893](https://github.com/taichuy/1flowbase/issues/1893)：上层 Root，负责最终用户验收与整体结算。
+- [Canonical Interface ADR](https://github.com/taichuy/1flowbase/blob/beta/docs/adr/2026-08-29-backend-request-lifecycle-current-architecture.md)：长期架构决策与责任边界。
+- [#1963 Assembly Receipt](https://github.com/taichuy/1flowbase/blob/beta/docs/architecture/1963-external-interface-lifecycle-assembly-receipt.md)：不可改写的迁移与 QA 历史；其正文可能停留在最终远端结算之前，最新状态以 #1963 最终结算和下表为准。
 
-当前候选为 `beta@f800e6f1787008eb2416c25ea100392be7b0e13a`。[完整 GitHub Actions](https://github.com/taichuy/1flowbase/actions/runs/33630129465) 已通过：aggregate `passed / exitCode 0`，34 个预期 quality scope 全部通过。#1963 与 #1893 保持 OPEN，状态为 `phase:user-acceptance`。
+### 冻结候选验收证据
+
+| 证据 | 冻结结果 |
+| --- | --- |
+| Candidate | `beta@f800e6f1787008eb2416c25ea100392be7b0e13a` |
+| 完整 GitHub Actions | [run 33630129465](https://github.com/taichuy/1flowbase/actions/runs/33630129465)：`success` |
+| Aggregate artifact | `status=passed`、`exitCode=0`、commit 精确匹配 candidate |
+| Quality scope | `34 / 34 passed`，预期 scope 缺失数 `0` |
+| External classification | `UNCLASSIFIED=0`、Business Direct Route bypass `=0`、production fallback / dual-run / double-write / second Registry `=0` |
+| AI Gateway | `282 requests / 0 contract failures / 0 advisory failures` |
+| Migration smoke | `20 / 20 passed`，无 schema/migration 产品变更 |
+| Issue 状态 | #1963、#1893 均为 OPEN / `phase:user-acceptance` |
+
+这些数字只结算上述冻结候选的接口迁移工程验收。分支在该 SHA 之后的提交需要新的 candidate-bound 证据，不能沿用本表自动判定为已验收。
 
 上级目录：[1flowbase 架构目录](Architecture-CN)。
