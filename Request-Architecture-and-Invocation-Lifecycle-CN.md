@@ -3,14 +3,16 @@
 ## 文档状态
 
 - 语言：中文
-- 架构状态：Canonical Interface 生产闭环与 Compatibility Route Family 迁移已在 `beta` 实现；其余旧 Route 继续按等价证据逐步迁移
+- 架构状态：全部外部业务接口已在本地 `beta` 装配进 Canonical Interface Lifecycle；#1963 产品候选未发现功能失败，但最终 candidate-bound GitHub Actions 验收尚未结算
 - 关联议题：[#1944 请求生命周期、Extension Space、Runtime 与依赖全景](https://github.com/taichuy/1flowbase/issues/1944)
 - Compatibility Route 迁移：[#1958](https://github.com/taichuy/1flowbase/issues/1958)
+- 全量 External Interface 迁移：[#1963](https://github.com/taichuy/1flowbase/issues/1963)
 - 上级目录：[1flowbase 架构目录](Architecture-CN)
-- 当前 `beta` 文档 HEAD：`fee6ae814b28e5136305fd545613520419608c21`
-- 最新被测产品 Assembly：`beta@d5620f942eef6e9c5c770eaa3a471cd3f40f4ee6`
+- 当前本地 `beta` 治理 HEAD：`3a141c0e38c9c656ac0fd5b2df4fddb63a625586`
+- 全量迁移产品 Assembly：`beta@2792e691217f5a88078bff479bfde4058a9ced8b`
 - 官方插件基线：`main@8bf11605b02a0df8dd01271875f1ec3d182c0d3a`
-- 审计结果：`QA_PASS with non-causal frontend timing warning`；Blocking 0 / High 0 / Warning 3
+- 审计结果：QA-7 产品行全部通过，`2831 passed / 0 failed / 3 ignored`；两个治理证据 blocker 使 EIL-010 保持 RED，#1963 为 `NEEDS_REFRAME`
+- 最终结算：固定 main/beta SHA，分别运行 GitHub Actions 完整 `quality gate(scope=ci)`；共同门禁和 RuntimeExtensionHost 拓扑差异分别解释
 
 本文回答一个核心问题：一次请求从 HTTP、MCP 或内部入口进入 1flowbase 后，经过哪些确定阶段，最终如何产生业务结果、流式事件、错误和可审计 Receipt。
 
@@ -81,7 +83,7 @@ flowchart TB
 
 ## 当前迁移状态（不是总架构）
 
-当前后端存在多个入口族。#1944 建立了统一生产闭环，#1958 又把 OpenAI、Anthropic、WebSocket、Public sign-in 和 `/api/ex/*` 迁入同一 Dynamic Interface Registry。尚未迁移的 Route 继续使用原有链，并非所有请求已经合并成同一个物理函数：
+当前后端存在多个入口族。#1944 建立统一生产闭环，#1958 迁移 Compatibility Route Family，#1963 已把剩余外部业务入口装配进同一 Dynamic Interface Registry。不同协议仍保留各自静态 Adapter，但外部业务执行不再保留 Direct Route bypass：
 
 ```text
 HTTP / SSE / WebSocket / MCP / Internal / Worker
@@ -89,24 +91,26 @@ HTTP / SSE / WebSocket / MCP / Internal / Worker
                          ▼
                  Static Protocol Adapter
                          │
-              ┌────────────┴────────────┐
-              ▼                         ▼
-   已迁移 Canonical Path          临时未迁移 Direct Route Path
-   Frozen Binding / Plan          原 middleware / Route / Service
-              │                         │
-              ▼                         │
- AuthN → AuthZ → Admission → Hooks      │
-              │                         │
-              ▼                         ▼
-      Typed Handler ───────────────→ Application / Domain / Runtime
-                                                │
-                                                ▼
-                              Terminal/Result → Protocol Projection
+                         │
+                         ▼
+              Frozen Binding / Compiled Plan
+                         │
+                         ▼
+             AuthN → AuthZ → Admission → Hooks
+                         │
+                         ▼
+                 exactly-one Typed Handler
+                         │
+                         ▼
+              Application / Domain / Runtime
+                         │
+                         ▼
+              Terminal → Protocol Projection
 ```
 
 统一的不是 Cookie、HTTP Header、MCP JSON 或 Runtime Host，而是协议无关的 Interface 语义和 Invocation Lifecycle。
 
-这张双路径图只描述迁移中的当前事实，不是允许长期共存的目标架构。最终硬约束是：所有外部业务接口进入 Canonical Path，业务 Direct Route bypass 归零；非业务的协议/运维入口也必须进入同一 External Endpoint Catalog 的显式 Control 分类，不能保持未分类状态。
+当前产品候选已经满足该目标结构，但最终交付仍以远端 candidate-bound 门禁结算为准。内部 Background Worker / Schedule 仍保持 HOLD，等待独立的 Internal/System Principal 与 durable retry/ack 决策，不在“全部外部业务接口”范围内。
 
 ```text
 Final Target
