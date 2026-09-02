@@ -3,18 +3,32 @@
 ## 文档状态
 
 - 语言：中文
-- 架构状态：全部外部业务接口已在本地 `beta` 装配进 Canonical Interface Lifecycle；#1963 产品候选未发现功能失败，但最终 candidate-bound GitHub Actions 验收尚未结算
+- 架构状态：#1944 Canonical Interface 内核与 #1958 Compatibility Route Family 已在 `beta` 实现；#1963 全量外部接口迁移候选的远端验收未通过，当前不能宣称迁移完成
 - 关联议题：[#1944 请求生命周期、Extension Space、Runtime 与依赖全景](https://github.com/taichuy/1flowbase/issues/1944)
 - Compatibility Route 迁移：[#1958](https://github.com/taichuy/1flowbase/issues/1958)
 - 全量 External Interface 迁移：[#1963](https://github.com/taichuy/1flowbase/issues/1963)
 - 上级目录：[1flowbase 架构目录](Architecture-CN)
-- 当前本地 `beta` 治理 HEAD：`3a141c0e38c9c656ac0fd5b2df4fddb63a625586`
-- 全量迁移产品 Assembly：`beta@2792e691217f5a88078bff479bfde4058a9ced8b`
+- 当前 `beta` 治理 HEAD：`2a39c972f05b7a0d8c49efe7a38af0184ec8ebb4`
+- 冻结产品 Assembly：`beta@2792e691217f5a88078bff479bfde4058a9ced8b`
 - 官方插件基线：`main@8bf11605b02a0df8dd01271875f1ec3d182c0d3a`
-- 审计结果：QA-7 产品行全部通过，`2831 passed / 0 failed / 3 ignored`；两个治理证据 blocker 使 EIL-010 保持 RED，#1963 为 `NEEDS_REFRAME`
-- 最终结算：固定 main/beta SHA，分别运行 GitHub Actions 完整 `quality gate(scope=ci)`；共同门禁和 RuntimeExtensionHost 拓扑差异分别解释
+- 最新审计结果：`QA_FAIL`；EIL-010 保持 RED，#1963 继续处于实现阶段
 
 本文回答一个核心问题：一次请求从 HTTP、MCP 或内部入口进入 1flowbase 后，经过哪些确定阶段，最终如何产生业务结果、流式事件、错误和可审计 Receipt。
+
+### 2026-09-02 exact-SHA GitHub Actions 验收
+
+本轮按照固定 SHA 在 GitHub Actions 分别执行完整 `quality gate(scope=ci)`：
+
+- `beta@2a39c972f05b7a0d8c49efe7a38af0184ec8ebb4`：[run 33593891310](https://github.com/taichuy/1flowbase/actions/runs/33593891310)，workflow `failure`，aggregate `status=failed / exitCode=1`；
+- `main@7ef145c33841e58f8dcab5376f17cbb4aaad723d`：[run 33593895083](https://github.com/taichuy/1flowbase/actions/runs/33593895083)，workflow `failure`，aggregate `status=failed / exitCode=1`；
+- 两边 React Doctor 都因手工触发未提供 `react_doctor_base` 而失败，这是共同的 workflow 调用配置问题，不能用于归因 beta 产品回归，但按冻结结算规则仍使 workflow 不满足 `conclusion=success`；
+- 33 个共同产物 scope 中，main 全部通过，beta 有 9 个失败；main 独有的 `repo-backend-test-plugin-runner` 与 `coverage-backend-plugin-runner` 是 `plugin-runner → RuntimeExtensionHost` 的预期拓扑差异，不计作 beta 普通漏跑。
+
+决定性产品阻断是 beta 在 AI Gateway 全协议环境启动 `api-server` 时发现 12 个 Runtime Model HTTP 路由为 `UNCLASSIFIED` 并 fail closed。它说明此前 `1058 / 472 / 584 / 2 / 0` 的静态/受限 fixture 没有覆盖远端环境中的动态 Runtime Model descriptor。API server 因此没有进入 RuntimeExtensionHost provenance、wire audit、SSE/WebSocket 与 callback retry 的完整运行验证。
+
+此外，beta 三组 Clippy、backend static、log-query contract 与 coverage 门禁相对 main 新增失败；API merged coverage 为 `53.94% < 60%`，storage coverage 为 `49.32% < 65%`，而 main storage coverage 为 `89.97%`。beta 前端临时 Vite 服务超时和 PostgreSQL `XX000` OID 错误更像 CI/fixture 偶发，需与确定性产品和治理阻断分开处理。
+
+因此当前准确结论是：结构迁移和既有受限 fixture 已接近闭合，但全量外部接口迁移尚未完成，迁移后的 AI/Runtime 主路径功能完整性尚未取得 candidate-bound 证明。不得结算 EIL-010。
 
 ## 第一性原理
 
