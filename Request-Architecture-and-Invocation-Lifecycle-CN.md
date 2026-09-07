@@ -5,6 +5,40 @@
 > [!NOTE]
 > 本文只描述长期架构、责任边界和不变量。代码覆盖、候选版本、迁移进度与验收结果属于阶段性事实，由 Issue、Assembly Receipt 和质量门禁承载。
 
+## 成品目标与建设顺序
+
+1flowbase 以业务 Interface 作为统一能力契约：人类通过 GUI 发起 HTTP 等调用，AI Agent 通过 MCP/WebMCP 发起调用。两者调用同一业务意图时，遵守同一核心权限、业务规则、执行计划与终态语义；不要求协议编码、响应包装或调用 ID 完全相同。
+
+本文定义目标成品，不表示当前源码已经全部实现或验收通过。建设与验收分成两个有先后依赖的阶段：
+
+| 阶段 | 成品职责 | 完成依据 |
+| --- | --- | --- |
+| 第一阶段：接口生命周期管理 | 所有业务入口统一管理；Interface/Binding/Principal/Plan/Attempt/Receipt 职责明确；阶段、扩展契约、执行顺序、核心权限、冻结身份与有界终态正确 | 接口层真实入口与状态路径证据；空计划及已绑定计划的执行契约；HTTP/MCP 核心业务等价 |
+| 第二阶段：三级插件可时空组合性开放 | HostExtension、RuntimeExtension、CapabilityPlugin 在各自允许的边界内声明、加载、绑定、组合与执行；审计权限、依赖、版本、隔离和运行时身份 | 真实插件从声明到执行的装配证据，以及合法/非法组合、启停升级和在途调用隔离证据 |
+
+第一阶段提供稳定的承载契约，第二阶段验证插件开放是否真正满足这些契约。接口生命周期完整，不能单独推出插件加载开放完整；某个业务接口尚无真实插件装配，也不能单独推出其生命周期不完整。
+
+```text
+第一阶段：定义并兑现统一接口生命周期
+  Interface + Binding + Core policy + Extension points + Frozen Plan + Receipt
+                                  │
+                                  ▼
+第二阶段：在已有契约上开放并审计三级插件的空间与时间组合
+  Plugin declaration → Loader / activation → Graph / Registry → Invocation
+```
+
+### 第一阶段的成品判据
+
+- 实际外部 Endpoint 与装配 Inventory 同源且完全覆盖；每个业务入口唯一解析 Binding/Plan，控制入口显式分类，无业务旁路。
+- GUI/HTTP、MCP/WebMCP 对等价意图、身份、权限、初始业务状态和配置产生等价业务结果与副作用；多层调用保留各自调用身份和可关联关系，外层生命周期不能被下游调用替代。
+- 生命周期开放点已有清晰的 typed contract、能力权限、事实可见性和执行顺序。允许空扩展计划；有适用且已绑定的执行计划时，调用方不能绕过、替换或静默忽略它。
+- Core Authorization / Admission 先执行，扩展只能进一步收缩许可；拒绝后不得继续执行业务 Handler。是否开放某种插件到某个节点，由第二阶段结合插件类别审计，不因节点存在而自动开放。
+- 每次调用固定 Registry/Graph/Plan，Dispatch 后固定 Attempt/Target；在途调用不得混入另一快照中的实现或策略。
+- 正常成功、业务失败、认证/授权拒绝、取消、超时均有准确的阶段和终态记录；认证拒绝的身份缺失、收尾执行状态、协议投影和业务提交边界必须如实表达。
+- unary 和 stream 遵守相同终态规则；收尾有独立总预算和明确等待 owner，observer 故障不能覆盖主结果。
+
+这些判据不要求为验证接口管理而新建插件 manifest、加载器或特定业务插件；真实三级插件装配与组合证明留到第二阶段。既有执行机制可用受控注册的 plan 验证，但该证据只能证明接口契约，不能冒充生产插件加载证明。
+
 ## 第一性原理
 
 一次后端调用必须能够回答：
@@ -33,7 +67,7 @@ Receipt：实际经历了什么阶段和终态
 
 ## 统一逻辑架构
 
-所有已接入 Canonical Interface 的请求，无论来自 HTTP、SSE、MCP、Internal 还是 Worker，在协议边界之后都进入同一套逻辑架构：
+成品中所有业务外部入口必须进入 Canonical Interface；HTTP、SSE、WebSocket、MCP/WebMCP，以及按契约接入的 Internal/Worker 调用，在协议边界之后采用同一套逻辑架构。内部调用的覆盖集合、持久重试与调度责任另行明确，不能由这张逻辑图推导为已经全量接入：
 
 ```mermaid
 flowchart TB
@@ -63,7 +97,7 @@ flowchart TB
     After --> Completion
     Failure --> Completion
     Completion --> Terminal
-    Resolve -. unresolved; no hook plan .-> Terminal
+    Resolve -. unresolved binding / activation .-> Ingress["Ingress Diagnostic<br/>safe classification + correlation; no fabricated Principal"]
     AuthN -. reject / cancel .-> Completion
     AuthZ -. reject / cancel .-> Completion
     Admission -. reject / cancel .-> Completion
@@ -111,7 +145,14 @@ Coverage Invariants
 └─ production fallback / dual-run / 双写 = 0
 ```
 
-Inventory 必须覆盖真实 Router、OpenAPI、动态 descriptor、MCP method 与冻结 Registry；不能只扫描其中一个投影。任何未知 Endpoint、未知 Binding、重复来源或业务/控制分类冲突都必须在发布前 fail closed。Protocol / Operational Control 只能进入显式有限 allowlist，不能借控制分类绕过业务生命周期。
+真实 Router 的构造声明必须同时产出实际 Endpoint Inventory；受控 merge/nest 也必须携带对应 Inventory，不能维护一份与挂载脱离的手写清单。再以 OpenAPI、动态 descriptor、MCP method 与冻结 Registry 交叉校验，不能只扫描其中一个投影。
+
+```text
+ActualEndpoints = Business ⊎ ProtocolControl ⊎ OperationalControl
+Business Endpoint → exactly-one Binding → exactly-one Compiled Plan
+```
+
+这里的集合关系是覆盖与互斥分类约束，不表示每个 Interface 只能有一个 Binding。任何未知 Endpoint、未知 Binding、重复来源或业务/控制分类冲突都必须在发布前 fail closed。Protocol / Operational Control 只能进入显式有限 allowlist，不能借控制分类绕过业务生命周期。
 
 协议 Route 是静态 Adapter；插件或 Registry 不在请求期间动态创建 Route。启动期把 Definition、Binding、Authentication activation、Decision、Hook 与 Handler 编译进冻结 Snapshot，请求期只解析并执行计划。
 
@@ -156,9 +197,10 @@ Inventory 必须覆盖真实 Router、OpenAPI、动态 descriptor、MCP method �
 ```text
 Static Protocol Route
 → Frozen Protocol Binding
+→ Frozen Compiled Invocation Plan + Authentication activation
+→ correlated invocation-attempt identity
 → Activated BuiltIn/Trusted HostExtension Authentication Factory
 → credential → sealed Public/User/Application Principal
-→ Compiled Invocation Plan
 → Core Authorization → ordered extension vetoes
 → Core Admission → ordered extension vetoes
 → Before Hooks
@@ -219,6 +261,14 @@ ApplicationPrincipal
 ```
 
 Cookie、Bearer Token、Session Secret 和 API Key 原文必须在 Authentication Adapter 终止传播。Handler、Receipt 和普通插件只能接收裁剪后的 Principal 或 `PrincipalSummary`。
+
+### 认证拒绝与入口诊断
+
+Binding 和对应 authentication activation 成功解析后，认证 owner 在认证前建立关联 invocation-attempt identity。认证成功时，后续业务 Invocation 沿用该身份；认证拒绝时，记录安全的阶段、时间、稳定错误分类、冻结 Binding/Interface/Plan/Graph/Registry/activation 身份，并执行适用的已冻结 Completion 观察。
+
+认证未成功，Principal 必须明确为未建立；不能伪造 PublicPrincipal、UserPrincipal 或空 Actor 来补齐 Receipt。原始 credential、Cookie/Header、API Key 和敏感错误原文不进入 Kernel、Receipt 或普通插件。拒绝记录必须实际发布到宿主观察渠道，不能仅构造一个随即丢弃的对象；现有协议错误投影仍由 Adapter 负责。
+
+无法解析 Binding/activation、协议语法错误及认证 bootstrap 使用明确的 ingress diagnostic 和关联信息；它们不冒充已经建立业务身份与执行计划的 Invocation。已认证的委托或 WebSocket 身份可以依既有契约复用，但不得绕过本应执行的委托裁决；不同消息/调用仍有独立 Invocation identity。
 
 ### Compiled Invocation Plan
 
@@ -301,7 +351,20 @@ Terminal
 └─ Cancelled  主动取消或 Deadline 到期
 ```
 
-`Completed` 不等于 `Projected`。业务可能已经成功提交，但 HTTP 序列化或网络发送失败；此时不能把业务状态伪装成未发生。
+`Completed` 不等于 `Projected`，`Projected` 也不等于客户端已收到或 Outbox subscriber 已确认。业务可能已经成功提交，但 HTTP 序列化或网络发送失败；此时不能把业务状态伪装成未发生。
+
+在适用收尾 Hook 执行前确定主结果；最终 Receipt 汇总终态与收尾证据。认证拒绝的保证起点和未解析入口的诊断边界见“认证拒绝与入口诊断”，不能因 Rejected 分类而捏造已解析的业务计划。
+
+## 有界 Finalization
+
+After、Failure、Completion 是调用结束后的观察与收尾，和业务执行的 cancellation/deadline 分开控制：
+
+- 每次 Invocation 的适用收尾 Hook 共享独立的 **1,000 ms 总预算**，不是每个 Hook 各得 1,000 ms。
+- 业务已经取消或超时，仍允许快速 Completion 在收尾预算内执行；不能因复用已取消的业务控制信号而完全不 poll 收尾。
+- 每个适用观察 Hook 记录 identity、point，以及 `Executed / Failed / TimedOut / NotRun` 和安全原因。预算耗尽后的剩余 Hook 标为 NotRun，不能报告全部成功。
+- After/Failure/Completion 的失败、panic 或超时不覆盖已经确定的业务结果与主终态；Before/Authorization/Admission 的否决仍属于执行前控制语义。
+- 宿主调用/流式生命周期 owner 显式持有并等待收尾；不能丢弃任务句柄后仍宣称监督完成。stream 的事件、终态和 Completion 等待关系明确，未完成的观察不能伪造执行证据。
+- 该时间界限依赖受信 native 异步实现配合调度；不承诺对阻塞线程无限占用的代码强制抢占，也不承诺进程强杀后 Hook 仍执行。需要可靠交付的业务副作用交给真实事务与 Outbox。
 
 ## Output、Error 与协议投影
 
@@ -353,7 +416,7 @@ Dispatch-time Pin
 - 已经 Dispatch 的 Attempt 继续使用原 generation，直到完成、失败或取消；
 - retry 创建新的 Attempt，不能复用旧 Attempt ID。
 
-这里定义的是身份不变量：retry 必须产生新的 Attempt ID 和递增 ordinal，不得覆盖已 Dispatch 的 Attempt。本页不据此宣称 Kernel 已拥有 durable retry 调度或多 Attempt 历史聚合；Background Workflow / Schedule 的 durable retry/ack 仍属于前述 `HOLD`。
+这里定义的是身份不变量：retry 必须产生新的 Attempt ID 和递增 ordinal，不得覆盖已 Dispatch 的 Attempt。本页不据此宣称 Kernel 已拥有 durable retry 调度或多 Attempt 历史聚合；Background Workflow / Schedule 的 durable retry/ack 由其调度与持久执行 owner 另行定义、实现和验收，不属于接口生命周期管理自动提供的保证。
 
 ## 插件在生命周期中的位置
 
@@ -384,7 +447,15 @@ CompletionObserved   ← interface.completion（观察所有预定终态）
 Terminal Receipt → Projected
 ```
 
-每项插件贡献必须声明：
+上述九个 Extension Point 是接口层已有的扩展坐标；节点存在不等于三类插件都可在该节点任意执行。接口管理负责契约、合法绑定与执行，插件开放负责将真实声明和实现装配进去。
+
+```text
+没有插件配置 / 合法空扩展计划 → 正常执行核心生命周期
+已绑定且适用的执行计划       → 必须按冻结顺序执行或明确记录未执行原因
+声明存在但实现缺失 / 不合法   → 在其装配边界 fail closed，不能静默当作空计划
+```
+
+第二阶段中，每项开放的插件贡献必须按其类别和能力声明：
 
 - plugin identity 与 version；
 - Interface point/phase 与 contract version；
@@ -393,7 +464,11 @@ Terminal Receipt → Projected
 - artifact/runtime generation；
 - 允许接收的 typed facts。
 
-这组 point/phase 是插件的空间坐标；Graph、version、generation、invocation 和 attempt identity 是插件的时间坐标。
+这组 point/phase，以及目标 Interface、scope、能力权限和隔离边界，是插件的空间坐标；Graph、version、generation、invocation 和 attempt identity 是插件的时间坐标。
+
+第二阶段分别审计 HostExtension（可信宿主能力）、RuntimeExtension（已注册 runtime slot）和 CapabilityPlugin（用户显式选择的能力）的合法位置与组合。三类插件不等价，也不自动获得同一组权限、凭证事实、Hook 或执行方式。审计从真实 declaration → loader/activation → graph/registry → invocation 取证，并覆盖依赖顺序、冲突、停用、版本切换与在途快照隔离。native HostExtension 的 restart-scoped 管理不因快照测试而变成 Rust 热卸载承诺。
+
+第一阶段的成品验收不以“所有业务接口都配置了真实插件”为前提；第二阶段发现装配缺口时，在插件开放范围内处理，不能反向把空计划视为接口生命周期缺陷。
 
 ## Interface Completion 与 Domain Event
 
@@ -409,17 +484,28 @@ Domain Event / Outbox
 
 请求失败不代表已提交的领域事实不存在；请求成功也不自动代表所有异步事件已经投递。
 
+```text
+Invocation terminal × Business commit/rollback × Delivery/ack
+Cancelled ≠ RolledBack
+Committed ⇏ Delivered
+Completion ≠ Subscriber acknowledgement
+```
+
+这是三个独立状态维度，不是把一个终态字段扩充成全局业务真值。事务 owner 保证业务变更和所需 Outbox fact 的原子性；Kernel 不查询数据库猜测是否提交。Outbox 的 lease/retry/去重/每订阅者 ack 及 PluginData 的局部幂等另有各自 owner；它们不自动产生全接口幂等或端到端 exactly-once。当前接口管理应证明这些责任没有混淆，完整插件投递与组合机制在对应阶段审计。
+
 ## 架构不变量
 
 1. 一个 Binding 唯一解析一个 Compiled Invocation Plan。
 2. Binding protocol 必须与请求来源协议一致，否则 fail closed。
 3. 原始凭证不进入 Handler、Application、Receipt 或普通插件。
 4. Interface Kernel 不持有 Store、Repository、Runtime Host 或业务事务。
-5. Extension Registration 必须真正进入 Effective Graph、Compiled Plan 和执行链。
+5. 适用且已绑定的 Extension Registration 必须进入对应冻结 Plan 和执行链，或有明确未执行原因；空扩展计划合法，声明/实现不一致不得静默降级为空计划。
 6. Dispatch 后不能覆盖 attempt 的 target 或 generation。
 7. stream event 与 terminal 分离，并且恰好一个 terminal。
 8. Interface Completion 不冒充 Domain Event 或 Outbox delivery truth。
-9. 迁移前后必须保持外部 API、权限、数据、Runtime 和插件行为等价。
+9. 迁移前后必须保持外部 API、权限、数据、Runtime 和既有插件行为等价；新增开放契约在其所属阶段单独定义。
+10. 收尾预算独立于业务取消/超时；observer 故障不覆盖主结果，不伪造执行证据。
+11. 接口管理成品与三级插件开放成品分别验收；目标规范、源码实现和候选验收结果不能互相替代。
 
 ## 模块责任与依赖方向
 
