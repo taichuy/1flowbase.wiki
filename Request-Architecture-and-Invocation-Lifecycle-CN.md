@@ -270,6 +270,14 @@ Binding 和对应 authentication activation 成功解析后，认证 owner 在�
 
 无法解析 Binding/activation、协议语法错误及认证 bootstrap 使用明确的 ingress diagnostic 和关联信息；它们不冒充已经建立业务身份与执行计划的 Invocation。已认证的委托或 WebSocket 身份可以依既有契约复用，但不得绕过本应执行的委托裁决；不同消息/调用仍有独立 Invocation identity。
 
+### 同一 HTTP 入口的执行变体选择
+
+认证 attempt 与业务 Invocation 共用关联身份，但不能把协议投影方式直接当作业务执行模式。例如 Compact 可以执行 unary 后投影 SSE；同一请求中的有效工具回调仍优先走原来的 streaming resume，失效回调才按既有规则回落到 Compact。
+
+认证 owner 在处理凭证前冻结入口候选 Binding、authentication activation 与 Registry snapshot。若协议既有规则必须读取已认证主体的上下文才能决定执行变体，宿主可在构造业务 Envelope、进入 Kernel Resolved 之前，消费成功的认证 attempt 选择最终变体。选择只能发生在同一冻结 snapshot 中，必须保持同一 HTTP method 和 route template、完整 authentication activation/adapter、authentication policy、Principal profile 与 input contract；未知 Binding、不同入口或不同认证配置均 fail closed。不得以当前可变 Registry 重新解析，不重复认证，不退回无关联的 Principal-only Envelope。
+
+认证失败依入口候选的冻结计划记录拒绝；成功沿用同一 invocation lineage，并由最终 Binding 对应的完整计划执行 Core AuthZ、Admission、扩展和 Handler。选择结束后的业务 Envelope、Resolved Plan 和 Dispatched Target 不可再切换。这里不是插件开放节点，也不授权更换权限策略、吞掉已绑定扩展或修改 API 输入输出。
+
 ### Compiled Invocation Plan
 
 Compiled Plan 是发布后的不可变执行说明书，至少冻结：
@@ -324,6 +332,8 @@ Compiled Plan 是发布后的不可变执行说明书，至少冻结：
 │                                                                     │
 └─────────────────────────────────────────────────────────────────────┘
 ```
+
+业务 Kernel 的 `PrincipalEstablished` 阶段确认可信主体及其认证配置；宿主前置认证 attempt 已完成的凭证验证不重复执行。同一 HTTP 入口的受限变体选择必须在业务 `Resolved` 前完成，不能改写已经解析或执行中的业务计划。
 
 ## 各阶段职责
 
