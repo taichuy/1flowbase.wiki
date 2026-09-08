@@ -31,12 +31,16 @@
 
 ## 插件与扩展
 
-后续文档将覆盖：
+- [插件组合架构：扩展总线、生命周期与事件（目标架构预览）](Plugin-Composition-Architecture-CN)
 
-- Built-in、HostExtension、RuntimeExtension、CapabilityPlugin 的能力梯度；
-- Interface Extension Point 与权限矩阵；
-- Effective Extension Graph、安装状态、激活状态和运行时 Snapshot；
-- 插件 manifest、SDK、wire contract 与兼容策略。
+该页面通过四张图展示完成后的插件架构：
+
+- HostExtension 与受管插件两种治理边界，以及多种可组合贡献；
+- Extension Bus 的注册、依赖、权限、绑定与有效计划；
+- 接口生命周期接入、事件独立投递与失败重试；
+- 新旧版本快照、在途调用、持久订阅与资源回收。
+
+页面用于目标设计审阅；具体 manifest、SDK、wire contract、分类迁移与实现覆盖仍需独立设计和验证。
 
 相关工程说明：
 
@@ -75,4 +79,3 @@
 
 - [#1893 后端与插件基础架构 Root](https://github.com/taichuy/1flowbase/issues/1893)
 - [#1944 请求生命周期与 Interface Extension Space](https://github.com/taichuy/1flowbase/issues/1944)
-
