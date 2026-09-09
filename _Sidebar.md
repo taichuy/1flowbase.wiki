@@ -20,6 +20,12 @@
 - Smart routing: [中文](Smart-LLM-Routing-for-AI-Agents-CN) / [EN](Smart-LLM-Routing-for-AI-Agents)
 - Token BOM: [中文](Token-Bill-of-Materials-for-Claude-Code-Agents-CN) / [EN](Token-Bill-of-Materials-for-Claude-Code-Agents)
 
+## 插件扩展
+
+- [插件扩展总览](Plugin-Extensions-CN)
+- [GitHub 一键登录认证插件](Plugin-GitHub-Login-CN)
+- [新增模型供应商插件](Plugin-Model-Provider-CN)
+
 ## Engineering
 
 - [架构目录](Architecture-CN)

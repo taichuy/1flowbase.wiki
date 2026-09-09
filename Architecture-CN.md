@@ -31,16 +31,19 @@
 
 ## 插件与扩展
 
+- [插件扩展类目：开发入口与两个示例](Plugin-Extensions-CN)
+- [GitHub 一键登录认证插件：宿主认证接入](Plugin-GitHub-Login-CN)
+- [新增模型供应商插件：Provider 协议与打包](Plugin-Model-Provider-CN)
 - [插件组合架构：扩展总线、生命周期与事件（目标架构预览）](Plugin-Composition-Architecture-CN)
 
-该页面通过四张图展示完成后的插件架构：
+上述开发指南对照当前代码基线说明职责和实现范围。目标预览页面通过四张图展示插件架构：
 
 - HostExtension 与受管插件两种治理边界，以及多种可组合贡献；
 - Extension Bus 的注册、依赖、权限、绑定与有效计划；
 - 接口生命周期接入、事件独立投递与失败重试；
 - 新旧版本快照、在途调用、持久订阅与资源回收。
 
-页面用于目标设计审阅；具体 manifest、SDK、wire contract、分类迁移与实现覆盖仍需独立设计和验证。
+目标预览页面用于设计审阅；具体 manifest、SDK、wire contract、分类迁移与实现覆盖仍需独立设计和验证。
 
 相关工程说明：
 
