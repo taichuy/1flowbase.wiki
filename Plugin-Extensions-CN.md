@@ -98,13 +98,15 @@ Hook 可以理解为宿主在这个操作中预留的回调位置：
 | `Authorization` | 是否允许执行这个操作 | 增加权限约束；不能推翻核心权限拒绝 |
 | `Admission` | 这次请求是否满足接纳条件 | 在宿主契约内增加准入检查 |
 | `Before` | 主业务执行前再检查一次 | 读取受允许的上下文，可否决；不能改写请求 |
-| `After` | 主业务成功后的观察 | 观察结果，不能把核心成功改成失败 |
-| `Failure` | 主业务失败后的观察 | 观察失败，不能把核心失败改成成功 |
+| `After` | 主业务返回成功值后的回调 | 观察结果，不能把核心成功改成失败 |
+| `Failure` | 适用的拒绝或失败回调 | 部分前置拒绝时主业务尚未执行；不能把拒绝或失败改成成功 |
 | `Completion` | 成功或失败最终结束时的观察 | 观察终态，不能替换主结果 |
 
 例如，创建一份“客户资料”数据建模定义时，插件可以检查是否满足组织命名规则；不满足就拒绝，满足才继续。它不能偷偷重命名字段。如果核心已经因为用户无权限而拒绝，插件返回“允许”也不能放行。
 
 六个位置不是每次都顺序执行：前置拒绝会阻止主业务；成功与失败进入不同终态路径。观察 Hook 的错误由相应诊断或交付机制记录，不据此重写核心已经产生的结果。
+
+宿主先读取主业务的 `Ok` / `Err`，再选择 After 或 Failure；这两个回调不负责判断主业务成败。观察插件自身也可报告失败，但“创建成功、观察失败”是两个独立结果。
 
 ### 事件仍是有限契约
 
@@ -141,7 +143,7 @@ Hook 可以理解为宿主在这个操作中预留的回调位置：
 - [GitHub 一键登录认证插件](Plugin-GitHub-Login-CN)
 - [新增模型供应商插件](Plugin-Model-Provider-CN)
 - [请求架构与调用生命周期](Request-Architecture-and-Invocation-Lifecycle-CN)
-- [插件组合架构图（目标预览）](Plugin-Composition-Architecture-CN)：用于理解设计全景；当前覆盖范围以本类目注明的基线和源码为准。
+- [插件组合架构图（当前实现与覆盖边界）](Plugin-Composition-Architecture-CN)：包含原预期完成度、四张实现图和固定源码依据。
 - [当前组合机制说明](https://github.com/taichuy/1flowbase/blob/2143c8d45676178b754376d6b8f4b552ad7a2b7d/docs/architecture/plugin-composition.md)
 - [受管 Hook / 事件 SDK](https://github.com/taichuy/1flowbase/blob/2143c8d45676178b754376d6b8f4b552ad7a2b7d/api/crates/runtime-extension-sdk/README.md)
 - [Provider 协议](https://github.com/taichuy/1flowbase/blob/2143c8d45676178b754376d6b8f4b552ad7a2b7d/api/crates/extension-contracts/src/provider_contract.rs)

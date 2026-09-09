@@ -30,7 +30,7 @@
 
 - [架构目录](Architecture-CN)
 - [请求架构与调用生命周期](Request-Architecture-and-Invocation-Lifecycle-CN)
-- [插件组合架构（目标预览）](Plugin-Composition-Architecture-CN)
+- [插件组合架构（当前实现与边界）](Plugin-Composition-Architecture-CN)
 - [Console route registry](Console-Route-Registry-Route-Registration-CN)
 - [Schema UI layering](Schema-UI-Layering-CN)
 - [Multi-agent workspaces](Git-Workspaces-for-Multi-Agent-Development-CN)
