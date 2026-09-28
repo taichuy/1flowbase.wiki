@@ -9,7 +9,7 @@
 > 源码核对基线：`ce355a56a4a3ec91acc627b5691daf06814c1225`。已完成的集中测试绑定 `2143c8d45676178b754376d6b8f4b552ad7a2b7d`，不是当前整个提交的新一轮测试。本轮核对的多贡献清单、授权、受管装配、Hook 内核、事件交付和安装历史治理关键文件相对该测试候选未变。
 
 > [!IMPORTANT]
-> **进程生命周期设计补充 · 2026-09-28**：新增 [第 9 节](#9-受管插件进程生命周期待实现) 和 [Issue #2153](https://github.com/taichuy/1flowbase/issues/2153)。物理进程空闲回收与异常退出后的恢复闭环仍待实现、验收；此前“有限完成”不包含通用共享 worker idle TTL。
+> **进程生命周期实现补充 · 2026-09-28**：新增 [第 9 节](#9-受管插件进程生命周期实现与验收) 和 [Issue #2153](https://github.com/taichuy/1flowbase/issues/2153)。Host 按需启动、安全空闲回收、精确版本需求通知与异常退出证据闭环已实现；本机集中测试与真实90分钟客户端验收均通过，资源回收观察见第9.11节。此前“有限完成”与本轮验收分别记录。
 
 ## 1. 原预期完成到哪一步
 
@@ -213,7 +213,7 @@ flowchart TB
 
 这不承诺 HostExtension 热切换，不承诺所有旧 handler 跨重启自动可用，也不包含数据库与文件系统跨进程崩溃的一体化恢复保证。
 
-此处的引用与积压治理保护精确执行身份及制品，不应推导为每个物理进程必须始终常驻。共享 worker 的空闲回收与异常恢复是另一个资源闭环，待实施方案见[第 9 节](#9-受管插件进程生命周期待实现)。
+此处的引用与积压治理保护精确执行身份及制品，不应推导为每个物理进程必须始终常驻。共享 worker 的空闲回收与异常恢复是另一个资源闭环，实现与验收见[第 9 节](#9-受管插件进程生命周期实现与验收)。
 
 ## 7. 成熟模型：哪些已使用，哪些只是分析工具
 
@@ -254,14 +254,14 @@ flowchart TB
 
 本轮采用源码对照、历史差异核对与既有候选证据，没有重新运行全仓测试、性能测试、跨平台发布或真实生产部署验收。本地架构文档仍含当时“尚待 QA”的过程说明，验收状态以绑定候选的 CI 与 Root 记录核对，不能从那句旧说明推断当前实现未完成。
 
-## 9. 受管插件进程生命周期（待实现）
+## 9. 受管插件进程生命周期（实现与验收）
 
 > [!IMPORTANT]
-> **2026-09-28 设计补充，实施与行为验收尚未完成。** 线上唯一新增任务：[Issue #2153：按需启动、空闲回收、版本退休与会话恢复](https://github.com/taichuy/1flowbase/issues/2153)。本节完善既有架构，不扩大第 1–8 节的完成声明，不替代 #2007、#2144 的原验收。
+> **2026-09-28 实现补充，Host/恢复/控制面本机集中测试与真实90分钟客户端验收均通过。** 线上唯一新增任务：[Issue #2153：按需启动、空闲回收、版本退休与会话恢复](https://github.com/taichuy/1flowbase/issues/2153)。本节完善既有架构，不扩大第 1–8 节的完成声明，不替代 #2007、#2144 的原验收。
 
-此次只读观察到 OpenAI `0.2.65` 与 `0.2.66` 同时由 API 父进程持有；新版启动后旧版仍存活约 25 分钟。当前共享 worker 的逻辑会话到期不会终止进程，升级切换未显式退休不同版本身份的旧 worker。已存在 supervisor、运行计数、quiesce、kill/reap 与共享 SDK，本方案完善其闭环。
+问题诊断时观察到 OpenAI `0.2.65` 与 `0.2.66` 同时由 API 父进程持有；新版启动后旧版仍存活约 25 分钟。改造前，共享 worker 的逻辑会话到期不会终止进程，升级切换未显式退休不同版本身份的旧 worker。已存在 supervisor、运行计数、quiesce、kill/reap 与共享 SDK，本次实现完善其闭环。
 
-源码证据绑定 gateway `b550ebc4d2bbfa7146db9f3637c2d48311beb7ac`，见 [加载与退休](https://github.com/taichuy/1flowbase/blob/b550ebc4d2bbfa7146db9f3637c2d48311beb7ac/api/crates/runtime-extension-host/src/provider_host.rs#L371)、[共享会话到期](https://github.com/taichuy/1flowbase/blob/b550ebc4d2bbfa7146db9f3637c2d48311beb7ac/api/crates/runtime-extension-host/src/provider_host/session_workers.rs#L432)、[版本切换](https://github.com/taichuy/1flowbase/blob/b550ebc4d2bbfa7146db9f3637c2d48311beb7ac/api/crates/control-plane/src/plugin_management/family.rs#L1026)。运行二进制的构建 SHA 未重新绑定，不把源码分析冒充候选行为验收。
+源码证据绑定 gateway `b550ebc4d2bbfa7146db9f3637c2d48311beb7ac`，见 [加载与退休](https://github.com/taichuy/1flowbase/blob/b550ebc4d2bbfa7146db9f3637c2d48311beb7ac/api/crates/runtime-extension-host/src/provider_host.rs#L371)、[共享会话到期](https://github.com/taichuy/1flowbase/blob/b550ebc4d2bbfa7146db9f3637c2d48311beb7ac/api/crates/runtime-extension-host/src/provider_host/session_workers.rs#L432)、[版本切换](https://github.com/taichuy/1flowbase/blob/b550ebc4d2bbfa7146db9f3637c2d48311beb7ac/api/crates/control-plane/src/plugin_management/family.rs#L1026)。初次诊断未重新绑定运行二进制的构建 SHA，因此该段源码分析与进程观察分别结算。本轮冻结候选与实际部署的证据见第9.11节。
 
 目标：受管进程可按需启动、共享、安全退出和重新拉起；会话继续以底座权威状态及恢复证据为依据。优先级为 **功能完整性 > 可靠性 > 性能 > 可演进性**；保持 **映射协议层 → AI Native → 供应商**。
 
@@ -294,7 +294,7 @@ flowchart TB
 新调用在排空后到达：等待旧 owner 完成清理，再单次拉起下一代
 ```
 
-配置入口由宿主现有 deployment/runtime policy 承载，不设插件私有重复配置；`T_idle=0` 表示在安全条件满足后立即回收。默认数值在受控样本采集后确定：冷启动 p95/p99、调用间隔、总延迟与尾延迟、RSS/PSS、回收/重启频率。**不直接照搬缓存 5 分钟，不凭开发机容量猜测任意业务并发或会话上限。**
+实现配置入口是宿主 `API_PROVIDER_WORKER_IDLE_GRACE_SECONDS`，启动时注入，默认 **90 秒**；`T_idle=0` 表示在安全条件满足后立即回收，不设插件私有重复配置。90 秒是可调整的宿主保温策略，不能表述为生产最优值。计时从执行和物理占用均已确认释放后开始；原有逻辑会话/物理连接租约先由其owner收尾，因此客户端断开到进程退出的总时间不一定只有90秒。32 次本机进程启动到首个 typed reply 样本：p50 0.87ms、p95 1.30ms、最大 4.10ms；它们不包含真实上游推理，也不代表生产端到端 p99。实际使用应结合冷启动、调用间隔、总延迟与尾延迟、RSS/PSS、回收/重启频率调整。**不直接照搬缓存 5 分钟，不凭开发机容量猜测任意业务并发或会话上限。**
 
 ### 9.3 运行租约、到期队列与竞态
 
@@ -388,6 +388,15 @@ sequenceDiagram
 
 `WorkerGeneration`（宿主进程代次）、`TransportEpoch`（AI Native 的连接拥有权栅栏）、`SocketIncarnation`（供应商物理连接代次）分别记账，不能用一个 generation 字段替代三者。worker 重启由真实退出证据驱动，经现有恢复状态机轮换/fence transport owner，不刷新逻辑调用的预算或 deadline。
 
+已确认物理资源释放的故障会话不能继续受死亡代次的物理期限约束。保留 Faulted 状态，由原恢复入口验证下一次调用；仅当同一 fence 的释放证明已被 Registry 验证且没有在途 invocation 时，维护逻辑身份至原有绝对截止时间：
+
+```text
+ReleasedFault = Faulted ∧ ¬Inflight ∧ ValidatedSameFenceLocalRelease
+ReleasedFault ⇒ EffectiveDeadline = OriginalLogicalAbsoluteDeadline
+```
+
+这不延长原逻辑寿命、不恢复旧 invocation、不自动重放，也不放开 cursor、commit、replay、调用 deadline 或恢复预算检查。 积压或重试耗尽的 Close 任务取得同代释放证明后直接完成物理收尾，终止通知仍由独立 owner 发布一次；不会向已经释放的代次再发送 Close。只有 ACK 的故障会话仍按 fault lease 到期；有在途调用时继续受原执行和物理期限约束。生命周期测试分别验证超过 fault grace、超过旧物理 hard deadline、原逻辑到期及 ACK-only 负例。
+
 | 死亡时点 | 对当前工作如何处理 |
 | --- | --- |
 | 请求尚未分派、能证明未发送 | 保留 deadline 与精确版本，下一代准备完成后接纳；这是首次发送 |
@@ -460,7 +469,7 @@ stateDiagram-v2
 
 推荐 Host 管理的按需资源池、显式租约、singleflight、generation fencing 与可取消空闲期。保守地只处理升级后的零需求旧版，不能覆盖当前版本长期空闲；逐调用短命进程则可能损害连接语义与尾延迟，在功能等价未证明前不作为默认。
 
-[Issue #2153](https://github.com/taichuy/1flowbase/issues/2153) 用 Single Issue 保存完整 AC-001–008 与停止条件：
+[Issue #2153](https://github.com/taichuy/1flowbase/issues/2153) 用 Single Issue 保存完整 AC-001–009 与停止条件：
 
 | 验收目标 | 必需证据 |
 | --- | --- |
@@ -473,7 +482,47 @@ stateDiagram-v2
 | 通用复杂度归底座/SDK | contract/依赖与插件代码审查；Host/SDK 无数据库依赖 |
 | 数值策略有实测依据 | 冷启动及总延迟 p95/p99、RSS/PSS/FD、回收与重启频率 |
 
-本次只验证文档范围、来源和线上发布；未运行上述产品行为测试。实现必须先定义失败/成功断言，使用现有受控 fixture；新增持久 schema/迁移、改变业务权限、削弱恢复 guard 或修改客户端协议需要先重定范围。正常客户端不新增 worker 心跳、重启或池管理义务。
+本次实现使用受控 fixture 与集中 QA，结果见下节；真实长测未完成时不能宣布全量验收通过。新增持久 schema/迁移、改变业务权限、削弱恢复 guard 或修改客户端协议需要先重定范围。正常客户端不新增 worker 心跳、重启或池管理义务。
+
+
+### 9.11 当前源码与验收证据
+
+已合回并推送当前`dev`：[a0553656b](https://github.com/taichuy/1flowbase/commit/a0553656b09bf52f8365ddfce2784b2fce006917)，其他任务的前端提交保留。冻结候选源码 `327bff19a0af1e1347d0c234635e588527fc0696`，API tree `3b4bd0b7d90f0fe1f62e8c25ef28a21a2eedea21`；7800 实际部署的可执行文件 SHA256 `898332cbff827a681e67dbe45fe3efba4b41dc55a5e7f2797f266140f626f035`。最后一次改动仅增强验收 fixture 的端口与 protected-PID 守卫，没有改变 API 源码。产品修改集中在以下 owner：
+
+| Owner / 文件 | 实现行为 |
+| --- | --- |
+| Host [provider_host/idle_workers.rs][worker-idle] | 一个 `DelayQueue` 管理 safe-idle 到期；`idle_since` 锚定截止时间；generation/revision 重验；真实退出通知与 reap 后才能启动后继 |
+| Host [provider_host/supervisor.rs][worker-supervisor]、[stdio_runtime/multiplex.rs][worker-multiplex] | 显式 reservation 和执行/物理占用保留到响应、取消、callback 收尾；串行排队取消不发送请求，已交付 carrier 的后台收尾不会随 caller 丢失 |
+| Host [provider_host/operations.rs][worker-bindings] | 已释放且过期的绑定历史可清理；过期时间不能单独证明未释放物理连接已结束 |
+| [runtime-core Port][worker-port]、[Host facade][worker-facade] | 暴露精确旧 worker 的确认退出证据和带修订的可选择需求通知，保留 Host 无 SQL 边界 |
+| AI Native [transport_session_lifecycle.rs][worker-recovery]、[编排 Registry][worker-registry] | 无 in-flight 的下一轮接纳前原子核对精确旧代退出证据，沿用既有完整历史/cursor/commit/replay/deadline guards；当前已分派调用不由 Host 重放 |
+| control-plane [plugin_management/family.rs][worker-demand] | 版本切换后查询全部工作区 assignment，发布精确版本可选择事实；查询失败保留 unknown，旧快照不能覆盖新快照；进程回收不删除旧制品 |
+| api-server [config][worker-config]/bootstrap | 启动阶段注入空闲宽限期，保持一进程内唯一 RuntimeExtensionHost，不新增服务端口 |
+
+共享 SDK 与官方供应商插件源码本轮未改动，不增加插件私有 TTL、心跳或跨工作区查询，也无需发布新的插件版本。
+
+本机集中证据：Host 135 个库测试、5 个生命周期集成测试、1 个编译边界测试；runtime-core 33、SDK 21、transport 35、recovery 15、replay 11、deadline 2、control family 15、API transport 67、config 44 个实际用例通过。Node oracle 15 个用例通过；2 个官方兼容性用例明确 ignored，未计入通过。两个改动的 PostgreSQL 集成测试 target 编译通过，未执行 DB 行为测试；不将本机结果冒充远端发布门禁。隔离的 stale-demand fencing mutation 被新用例拒绝；首次 QA 发现的 released-binding 清理、串行排队取消与过期快照断言均已修复并复核。长测暴露的死亡代次物理期限提前结束逻辑身份、积压 Close 重复访问已释放代次，分别由 original logical deadline 保留规则与已验证释放证明消费修复；原失败样本保留，不计为通过。
+
+真实客户端验收使用安装的 Codex 0.155.1，主模型 `gpt-6-luna / max`、实际 subagent `gpt-6-sol / medium`，单一持久 thread 连续工具审计；覆盖显式压缩、校验值工具结果保留、活动 turn steer、两轮之间 SIGKILL、新代继续、流中 SIGKILL 后唯一失败终态与下一次合法调用。客户端 provider 的 request/stream retry 配置均为 0；错误模型、缺少真实事件、不足 5400 秒或静默重放均失败。最终真实长测结果：**PASS**。2026-09-28 06:51:43–08:32:16 UTC，总时长6033.044秒（100分33秒），首个至最后一个有效工作完成跨度5694.755秒（94分55秒），24个有效turn、195次成功工具执行、3次完成的压缩。实际执行两次指定的subagent spawn/wait/close；活跃turn的插入nonce已处理。thread `01a0e6c8-a37c-7801-898b-c7ef9aee36b4`持续使用，oracle错误数0、客户端退出码0。
+
+已安装客户端目录原先不注册 `gpt-6-sol`；仅 fixture 私有 `CODEX_HOME` 使用标准 `model_catalog_json` 注册精确请求名，记录目录 SHA256，并核对实际 spawn model/effort。该目录模板只是客户端元数据适配，不声称真实模型容量，不修改网关模型身份或用户默认配置。原错误模型 bootstrap 保留失败证据，未计入长测时长。
+
+进程替换的实际 PID/startTime 证据、Host WorkerGeneration、AI Native TransportEpoch 与供应商 SocketIncarnation 分别结算；不能用 PID 改变代替全部代次。生产环境资源和 p99 未取证；本地测量仅代表当前受控条件。具体receipt与日志索引随 [Issue #2153](https://github.com/taichuy/1flowbase/issues/2153) 更新。
+
+本轮只在允许重启的7800执行，保护7600的进程身份保持不变。两次故障后精确版本PID路径为`3517180 → 3554670 → 3599712`；流中SIGKILL对应turn只产生一个失败终态，后续合法调用成功。客户端结束后未再人工kill，最后一代在首个无子进程样本中已退出/reap，距客户端结束约182.679秒（10秒采样分辨率）；进程空闲宽限期从物理安全占用释放后开始，因此不把该总间隔误写成90秒。后续采样至客户端退出后362.830秒，子进程数保持0；两个故障PID与最终worker的`/proc`均不存在。7600/7800服务保留，测试client/sampler已结束，专用测试key撤销204、临时认证owner已回收。
+
+| 本轮10秒采样（KiB，FD为个数） | 开始 | 峰值 | 观察结束 |
+| --- | ---: | ---: | ---: |
+| 被测0.2.66子进程数 |0|1|0|
+| API RSS |370192|667960|468072|
+| API PSS |304472|625612|425436|
+| API FD |141|151|143|
+| 插件 RSS / PSS / FD |无进程|71164 / 69760 / 11|无进程|
+
+API内存/FD从峰值下降，未完全回到开跑基线；有限共享开发环境观察不能证明长期无泄漏。主turn到首个语义/推理输出n24：p50=11.689秒、p95=19.008秒、经验p99/max=19.633秒，包含上游推理，不能作为纯进程冷启动成本或生产p99。32次bootstrap与上述真实调用分别计量，不由这些有限样本宣称90秒为生产最优值。
+
+本次为本机Dev Acceptance通过；两个PG target仅编译、ignored兼容fixture及生产SLO的限制保持显式。线上Issue保留OPEN与`phase:user-acceptance`，供用户最终验收，未将本机测试等同于远端CI发布门禁。
+
 
 ## 相关资料
 
@@ -500,3 +549,14 @@ stateDiagram-v2
 [outbox]: https://github.com/taichuy/1flowbase/blob/ce355a56a4a3ec91acc627b5691daf06814c1225/api/crates/storage/durable/postgres/src/lifecycle_outbox_repository.rs
 [install]: https://github.com/taichuy/1flowbase/blob/ce355a56a4a3ec91acc627b5691daf06814c1225/api/crates/storage/durable/postgres/src/plugin_installation_commit_repository.rs
 [local-doc]: https://github.com/taichuy/1flowbase/blob/ce355a56a4a3ec91acc627b5691daf06814c1225/docs/architecture/plugin-composition.md
+
+[worker-idle]: https://github.com/taichuy/1flowbase/blob/327bff19a0af1e1347d0c234635e588527fc0696/api/crates/runtime-extension-host/src/provider_host/idle_workers.rs
+[worker-supervisor]: https://github.com/taichuy/1flowbase/blob/327bff19a0af1e1347d0c234635e588527fc0696/api/crates/runtime-extension-host/src/provider_host/supervisor.rs
+[worker-multiplex]: https://github.com/taichuy/1flowbase/blob/327bff19a0af1e1347d0c234635e588527fc0696/api/crates/runtime-extension-host/src/stdio_runtime/multiplex.rs
+[worker-bindings]: https://github.com/taichuy/1flowbase/blob/327bff19a0af1e1347d0c234635e588527fc0696/api/crates/runtime-extension-host/src/provider_host/operations.rs
+[worker-port]: https://github.com/taichuy/1flowbase/blob/327bff19a0af1e1347d0c234635e588527fc0696/api/crates/runtime-core/src/runtime_backend.rs
+[worker-facade]: https://github.com/taichuy/1flowbase/blob/327bff19a0af1e1347d0c234635e588527fc0696/api/crates/runtime-extension-host/src/runtime_host.rs
+[worker-recovery]: https://github.com/taichuy/1flowbase/blob/327bff19a0af1e1347d0c234635e588527fc0696/api/apps/api-server/src/provider_runtime/transport_session_lifecycle.rs
+[worker-registry]: https://github.com/taichuy/1flowbase/blob/327bff19a0af1e1347d0c234635e588527fc0696/api/crates/orchestration-runtime/src/transport_session/registry.rs
+[worker-demand]: https://github.com/taichuy/1flowbase/blob/327bff19a0af1e1347d0c234635e588527fc0696/api/crates/control-plane/src/plugin_management/family.rs
+[worker-config]: https://github.com/taichuy/1flowbase/blob/327bff19a0af1e1347d0c234635e588527fc0696/api/apps/api-server/src/config.rs
