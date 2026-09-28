@@ -8,6 +8,9 @@
 >
 > 源码核对基线：`ce355a56a4a3ec91acc627b5691daf06814c1225`。已完成的集中测试绑定 `2143c8d45676178b754376d6b8f4b552ad7a2b7d`，不是当前整个提交的新一轮测试。本轮核对的多贡献清单、授权、受管装配、Hook 内核、事件交付和安装历史治理关键文件相对该测试候选未变。
 
+> [!IMPORTANT]
+> **进程生命周期设计补充 · 2026-09-28**：新增 [第 9 节](#9-受管插件进程生命周期待实现) 和 [Issue #2153](https://github.com/taichuy/1flowbase/issues/2153)。物理进程空闲回收与异常退出后的恢复闭环仍待实现、验收；此前“有限完成”不包含通用共享 worker idle TTL。
+
 ## 1. 原预期完成到哪一步
 
 | 原预期 | 当前判断 | 代码事实与边界 |
@@ -20,6 +23,7 @@
 | 插件自行定义事件并相互订阅 | 有限完成 | 固定 Create → A → B/C 链；事件定义、发布者及部分数据权限仍有明确的宿主白名单 |
 | 可靠通知、幂等、旧 ACK 拒绝 | 有限完成 | Outbox、逐订阅投递、独立 claim、幂等写入与回执事务；不保证任意外部服务 exactly-once |
 | 升级、停用、精确恢复、旧资源退出 | 有限完成 | 新旧快照分开，冻结目标不可偷换；缺旧图或权限时暂停；积压会阻止清理 |
+| 受管共享进程按需启动、空闲回收与崩溃续接 | 新方案待实施/验收 | 安装、版本引用、进程、逻辑会话和物理连接分别管理；见第 9 节 |
 | 所有供应商、节点、前端组件走同一新总线 | 未完成统一接入验收 | 旧契约继续工作；存在声明类型不能证明已完成所有运行与前端挂载路径 |
 | 新插件只声明、实现、安装，宿主无需按名字处理 | 尚未对任意贡献成立 | 受管事件仍检查 `acme.composition-a` 及 B/C 的固定契约，新增任意事件需要宿主扩展 |
 | Rust native 反复热卸载、跨重启自动恢复所有旧处理器 | 不在本次完成范围 | HostExtension 仍按重启管理；无法重建旧执行身份时明确拒绝恢复 |
@@ -209,6 +213,8 @@ flowchart TB
 
 这不承诺 HostExtension 热切换，不承诺所有旧 handler 跨重启自动可用，也不包含数据库与文件系统跨进程崩溃的一体化恢复保证。
 
+此处的引用与积压治理保护精确执行身份及制品，不应推导为每个物理进程必须始终常驻。共享 worker 的空闲回收与异常恢复是另一个资源闭环，待实施方案见[第 9 节](#9-受管插件进程生命周期待实现)。
+
 ## 7. 成熟模型：哪些已使用，哪些只是分析工具
 
 | 模型 | 当前落点 | 不应推导出的结论 |
@@ -247,6 +253,227 @@ flowchart TB
 [Root #2007](https://github.com/taichuy/1flowbase/issues/2007) 当前仍开放等待用户最终验收；本文更新不代替关闭 Root。Root 中记录的 beta SHA 是当时验收候选，当前 beta 已前进到本页核对基线。
 
 本轮采用源码对照、历史差异核对与既有候选证据，没有重新运行全仓测试、性能测试、跨平台发布或真实生产部署验收。本地架构文档仍含当时“尚待 QA”的过程说明，验收状态以绑定候选的 CI 与 Root 记录核对，不能从那句旧说明推断当前实现未完成。
+
+## 9. 受管插件进程生命周期（待实现）
+
+> [!IMPORTANT]
+> **2026-09-28 设计补充，实施与行为验收尚未完成。** 线上唯一新增任务：[Issue #2153：按需启动、空闲回收、版本退休与会话恢复](https://github.com/taichuy/1flowbase/issues/2153)。本节完善既有架构，不扩大第 1–8 节的完成声明，不替代 #2007、#2144 的原验收。
+
+此次只读观察到 OpenAI `0.2.65` 与 `0.2.66` 同时由 API 父进程持有；新版启动后旧版仍存活约 25 分钟。当前共享 worker 的逻辑会话到期不会终止进程，升级切换未显式退休不同版本身份的旧 worker。已存在 supervisor、运行计数、quiesce、kill/reap 与共享 SDK，本方案完善其闭环。
+
+源码证据绑定 gateway `b550ebc4d2bbfa7146db9f3637c2d48311beb7ac`，见 [加载与退休](https://github.com/taichuy/1flowbase/blob/b550ebc4d2bbfa7146db9f3637c2d48311beb7ac/api/crates/runtime-extension-host/src/provider_host.rs#L371)、[共享会话到期](https://github.com/taichuy/1flowbase/blob/b550ebc4d2bbfa7146db9f3637c2d48311beb7ac/api/crates/runtime-extension-host/src/provider_host/session_workers.rs#L432)、[版本切换](https://github.com/taichuy/1flowbase/blob/b550ebc4d2bbfa7146db9f3637c2d48311beb7ac/api/crates/control-plane/src/plugin_management/family.rs#L1026)。运行二进制的构建 SHA 未重新绑定，不把源码分析冒充候选行为验收。
+
+目标：受管进程可按需启动、共享、安全退出和重新拉起；会话继续以底座权威状态及恢复证据为依据。优先级为 **功能完整性 > 可靠性 > 性能 > 可演进性**；保持 **映射协议层 → AI Native → 供应商**。
+
+### 9.1 状态与职责边界
+
+| 对象 | Owner / 真值 | 生命周期与影响 |
+| --- | --- | --- |
+| 对外协议与响应交付 | 映射协议层 | 解析、投影、terminal-once、交付事实；不管理 worker 池或自行重放 |
+| 会话历史、工具结果、调用终态 | AI Native 与现有业务持久层 | DB/已有持久恢复资料为真值，主键或索引按需加载；worker 退出不删除历史 |
+| 安装、工作区 assignment、权限、有效图 | control-plane / Extension Bus 的既有 owner | 发布带修订的精确版本选择事实；不得让 Host/SDK 查询 PostgreSQL |
+| 进程、运行租约、到期队列、generation、kill/reap | RuntimeExtensionHost | 本机 Registry 为运行真值；不靠 Arc 数量、CPU=0 或插件自报无人使用 |
+| 通用 stdio、分发、关联、取消、退出协作 | extension-contracts + runtime-extension-sdk | 共享 typed 协议和 runner；SDK 不拥有 TTL 策略、Registry、路由或存储 |
+| 上游协议、cursor provenance、socket 与供应商错误 | Provider adapter | 临时连接与优化状态；可重建时回收，connection-bound 状态丢失必须明确报告 |
+| 短期高频编排启动资料 | storage/ephemeral | 约 5 分钟热缓存；独立于进程宽限期，不缓存完整持久会话上下文 |
+
+这里的“无状态”指**进程不是长期业务状态的唯一持有者，业务状态可由底座在授权范围重建**。不要求每次请求重建 HTTP client，也不伪装 socket、进行中的流和 connection-bound cursor 可以复制。保留现有 manifest 名称和协议；不能仅把 `stateful_provider_worker` 改名就宣称恢复能力已成立。
+
+### 9.2 进程空闲宽限期与缓存 TTL
+
+`worker_idle_grace = T_idle`：最后一个阻止安全回收的运行占用释放后，保留可丢弃进程缓存多久。它是保温时间，**不是启动后活到某个年龄就杀进程，也不是会话寿命**。
+
+```text
+调用结束 ── 不可安全重建的物理占用已释放 ── t_idle
+                                                │
+                             无新调用，等待 T_idle
+                                                │
+                                          排空 → 退出 → reap
+
+新调用在等待期间到达：原子取消到期任务，复用现有进程
+新调用在排空后到达：等待旧 owner 完成清理，再单次拉起下一代
+```
+
+配置入口由宿主现有 deployment/runtime policy 承载，不设插件私有重复配置；`T_idle=0` 表示在安全条件满足后立即回收。默认数值在受控样本采集后确定：冷启动 p95/p99、调用间隔、总延迟与尾延迟、RSS/PSS、回收/重启频率。**不直接照搬缓存 5 分钟，不凭开发机容量猜测任意业务并发或会话上限。**
+
+### 9.3 运行租约、到期队列与竞态
+
+下列符号是设计表达，不是已发布字段：
+
+```text
+v = 精确安装/制品/版本身份；p = (v, 安全隔离分区, worker_generation)
+A_p = 已接纳且未完成的运行租约（含排队、调用、callback、取消收尾）
+U_p = 不可在不损害可观察语义的前提下重建的物理占用
+K_p = 对 A_p/U_p 的 owner 状态是否已完整查明
+
+SafeIdle(p,t) = K_p ∧ (A_p=0) ∧ (U_p=0)
+D_p = t_idle + T_idle
+Reclaim(p,t) = SafeIdle(p,t) ∧ (t≥D_p 或已确认版本无运行需求)
+
+Accept(frame) = ExactBindingMatches ∧ GenerationMatches ∧ CallStillActive
+```
+
+租约是 Host 的显式运行记账。普通 acquire/release 不各增加一趟 IPC；现有 call/result/cancel/callback/transport receipt 提供证据。Host 关闭 admission 与 acquire 必须由同一 Registry owner 串行化，定时事件还需校验 generation、idle revision 和 deadline。timer 先赢则后到请求不能塞入退休进程；acquire 先赢则旧 timer 作废。
+
+`Registry + singleflight 启动状态 + 可取消到期队列`；优先复用 Tokio `DelayQueue`，不每次调用扫描全部插件。HashMap 做精确身份索引；到期项带稳定 key/revision。数值规模变化不是引入新依赖或额外服务的理由。
+
+### 9.4 Host / SDK 通信与三层边界
+
+```mermaid
+flowchart TB
+    M["映射协议层：解析与交付投影"] --> N["AI Native：会话/历史/恢复授权"]
+    N --> P["供应商适配：上游协议与临时连接"]
+    C["控制面：跨工作区版本绑定/权限/精确引用"] -. "带修订的需求事实" .-> H
+    N -. "运行 acquire/release" .-> H["RuntimeExtensionHost：Registry/租约/计时/启动/回收"]
+    H <-->|"现有 stdio typed wire：调用/事件/取消/回执"| S["共享 SDK runner：通信分发与退出协作"]
+    S --> P
+    N --> D["DB：历史和恢复资料；按主键/索引加载"]
+    E["ephemeral：约5分钟启动热数据"] -. "可重建热数据" .-> N
+```
+
+该图的三层是业务语义层，Host/SDK 是执行设施。供应商适配代码可以跨 Host facade 与插件实现部署，不新增一层业务语义。
+
+停止路径先复用既有停止接纳、等待 lease、stdin EOF/进程控制与 cleanup receipt。SDK 已支持 EOF 后在途任务收尾；ACK 只证明控制消息/任务处理，不证明 OS 进程退出。确需显式 ready/drain 控制 frame 时，由 canonical contract 的能力协商/版本演进统一提供，禁止各插件自定义心跳或 drain 协议。
+
+### 9.5 跨工作区版本需求与制品保留
+
+所有检查以**精确安装/制品身份**为键，不能只比较 `provider_code` 或 latest：
+
+```text
+S_v：所有相关工作区中，仍可选择 v 的有效绑定/执行计划
+F_v：冻结但未结束的调用/任务/交付对 v 的实际执行引用
+H_v：仍依赖该物理 owner 的有效恢复占用
+B_v：必须保留精确版本的历史投递、订阅与恢复/制品引用
+
+DemandKnown(v) ∧ S_v=0 ∧ F_v=0 ∧ H_v=0
+    ⇒ 跳过保温期，退休物理进程
+
+S_v>0 且 SafeIdle(p)
+    ⇒ 仍可按 T_idle 回收进程；后续请求按 v 再启动
+
+DeleteArtifact(v)
+    需要另行证明 S_v/F_v/H_v/B_v 清空且安装 owner 允许删除
+```
+
+持久积压、休眠订阅和可重建恢复引用要求保留制品，不自动要求常驻进程。恢复记录如果依赖旧 socket，则进入物理占用 H/U 的处理，不能用一句“已持久化”绕过。未知 legacy 引用、查询失败或状态未收敛时，不能断言可立即退休或删除。
+
+控制面从现有全范围 repository 与 graph/frozen-reference owner 取得事实，经稳定 port 通知 Host；Host 不反向依赖 control-plane 或 storage adapter。零需求证明、修订校验和禁止新接纳需要闭合，避免“查到零后新绑定刚发布”的竞态。新绑定晚于退休可以合法冷启动，但不能继续使用已被封闭的旧 generation。
+
+### 9.6 子进程异常退出后的会话继续
+
+```mermaid
+sequenceDiagram
+    participant C as 原客户端会话
+    participant N as AI Native
+    participant H as Host Registry
+    participant W as Worker 下一代
+    participant D as DB / 恢复资料 owner
+    Note over H: 旧 worker generation=g 意外退出；所有旧在途调用获得明确结果
+    C->>N: 下一次请求，携带原会话关联
+    N->>D: 按主键读取完整历史/工具结果/精确绑定
+    N->>H: acquire 精确 v；检查权限/冻结目标
+    H->>H: 单次合并启动，generation=g+1
+    H->>W: 拉起同制品进程并确认执行可用
+    alt 完整上下文或明确可迁移的供应商续接资料
+        N->>W: 通过现有 contract 授权恢复并执行下一次调用
+        W-->>N: 新连接结果，按新 generation 关联
+        N-->>C: 正常协议响应
+    else 只有旧 socket 绑定游标且无法完整重建
+        N-->>C: 现有协议允许的明确中断/无法恢复原因
+        Note over N,W: 不冒充旧连接，不悄悄切 latest，不伪造上下文
+    end
+```
+
+原会话的逻辑身份继续，进程 generation 和 socket incarnation 变化。新请求是否可以继续由恢复证据判定；不承诺恢复死亡进程中的实时流。已落库历史按需加载，不整体写入 ephemeral，不复制一份到 SDK。
+
+`WorkerGeneration`（宿主进程代次）、`TransportEpoch`（AI Native 的连接拥有权栅栏）、`SocketIncarnation`（供应商物理连接代次）分别记账，不能用一个 generation 字段替代三者。worker 重启由真实退出证据驱动，经现有恢复状态机轮换/fence transport owner，不刷新逻辑调用的预算或 deadline。
+
+| 死亡时点 | 对当前工作如何处理 |
+| --- | --- |
+| 请求尚未分派、能证明未发送 | 保留 deadline 与精确版本，下一代准备完成后接纳；这是首次发送 |
+| 前一调用已完成，下一轮尚未开始 | 新代按会话/历史证明继续；不复用失效 socket 或未经证明可迁移的 cursor |
+| 已经分派、正在生成或外部副作用可能发生 | 当前调用得到明确终态；只有下述恢复条件全部成立时，AI Native 才可授权重试 |
+
+崩溃发生于**当前调用中间**时，不能因无首 token 就认定请求未执行：
+
+```text
+ReplayAllowed = Transient ∧ ReplaySafe ∧ Reconstructible
+                ∧ ¬Committed ∧ ¬Terminal
+                ∧ BudgetAvailable ∧ BeforeDeadline
+```
+
+复用 #2085 的 AI Native 恢复证明、commit barrier、整体 deadline/预算和 terminal-once；映射层和 Host 不自行重放。已经产生可见语义输出或不能排除工具/外部副作用时，结束当前失败调用，保留可恢复的业务进度；下一次合法调用是新的 admission。
+
+### 9.7 成熟案例与现有任务边界
+
+- [Tokio DelayQueue](https://github.com/tokio-rs/tokio/blob/tokio-util-0.7.18/tokio-util/src/time/delay_queue.rs)：到期队列、Key、reset/remove 与 timer wheel；用于本机计时，不提供业务租约真值或恢复保证。本次核对本地已安装源码与同 tag 上游源码。
+- [官方 Codex client.rs](https://github.com/openai/codex/blob/7498521d288b9b3b96ffba4eedf089d8d6e06a84/codex-rs/core/src/client.rs)：session/turn/connection 分离；连接变化时 reset 连接优化状态，增量请求需验证前序输入匹配。它是 Responses 客户端参照，不是子进程池方案，也不能证明供应商游标跨连接可迁移。
+- #1858 的 keyed pool/singleflight/state machine 是仓内复用参照；不复制其插件自管子运行时的职责到供应商，也不继承其固定容量或 TTL 数值。
+- #2144/#2145：已有共享 worker 并发与 SDK；本任务补物理进程生命周期，不重复实施并发线。
+- #2149：已有临时 transport 数据过期清理；不把缓存清理等同于 worker 回收。
+
+
+### 9.8 物理进程状态机
+
+```mermaid
+stateDiagram-v2
+    [*] --> Absent
+    Absent --> Starting: acquire 精确制品，单次合并启动
+    Starting --> Active: 进程及已有协议初始化可用
+    Starting --> Failed: 启动失败，返回已有错误模型
+    Active --> Idle: 所有安全占用释放
+    Idle --> Active: acquire 先赢，取消到期项
+    Idle --> Draining: timer 先赢且重验通过
+    Active --> Draining: 显式停用或 shutdown，先封闭新接纳
+    Draining --> Exited: 运行收尾完成，关闭或 kill 后确认 reap
+    Active --> Failed: 进程意外退出
+    Idle --> Failed: 进程意外退出
+    Draining --> Failed: 清理异常，保留未完成证据
+    Failed --> Exited: cleanup owner 确认 exit/reap
+    Exited --> Absent: 释放该 generation 的物理资源
+```
+
+这些名称是设计图，不要求把当前 Activating/Active/Quiescing/Inactive/Failed enum 全部改名。Idle 可以由现有状态加租约/到期元数据表达，复用唯一 Registry 和 supervisor。等待 Starting 的多个请求共享同一结果；Draining 中的新请求保持各自 deadline，按现有 admission/backpressure 规则等待或明确失败，不能写入已封闭的 generation。启动失败保留已有退避/恢复预算，禁止每个等待者独立重启。
+
+异常 cleanup 必须最终给出 exit/reap 证据，失败报告未完成；不能仅收到 ACK 或删掉 HashMap 就释放真实进程占用。使用现有可信 OS handle/身份控制，不拿过期 PID 杀进程，避免 PID 复用误伤。
+
+### 9.9 原版本生命周期应怎样完善
+
+```text
+控制面 / Extension Bus                     RuntimeExtensionHost
+全部工作区的精确版本绑定 ──修订──┐
+冻结调用 / 执行 / 恢复 owner ───┼──→ 需求事实 + 实际运行租约
+持久积压 / 历史制品引用 ────────┘               │
+                                  ┌───────────┴────────────┐
+                                  │                        │
+                             物理进程回收              制品可删除性
+                             安全空闲 + 到期            安装 owner 另行证明
+                                  │                        │
+                             drain → exit/reap        未证明时保留 DB/制品
+                                  │                        │
+                                  └─ 下次仍需旧版时按精确身份重建 ─┘
+```
+
+第 6 节的版本冻结、授权、精确恢复与历史保留继续有效。本节补充“运行进程是可回收执行资源，持久制品是恢复依据”：持久 backlog 可以保留旧制品而不常驻旧进程；真实正在执行的工作和不可重建的物理连接则必须由其 owner 显式收尾。HostExtension 的可信 native 模块仍遵守启动/重启边界，不套用受管子进程 TTL。
+
+### 9.10 方案选择与验收边界
+
+推荐 Host 管理的按需资源池、显式租约、singleflight、generation fencing 与可取消空闲期。保守地只处理升级后的零需求旧版，不能覆盖当前版本长期空闲；逐调用短命进程则可能损害连接语义与尾延迟，在功能等价未证明前不作为默认。
+
+[Issue #2153](https://github.com/taichuy/1flowbase/issues/2153) 用 Single Issue 保存完整 AC-001–008 与停止条件：
+
+| 验收目标 | 必需证据 |
+| --- | --- |
+| 安装数量不等于常驻进程数 | 未调用插件、多个插件按需启动、实际 PID |
+| 到期回收且不杀忙进程 | 无后续访问、虚拟时间、长流/callback/cancel 占用正反例 |
+| 启动/到期/退出竞态闭合 | 单次启动、generation 与 idle revision、迟到事件 |
+| 升级不影响其他工作区 | 跨工作区旧版绑定、冻结调用、精确旧版投递与未知引用负例 |
+| kill 后有证据地继续会话 | 完整上下文恢复、connection-bound 游标失败矩阵 |
+| 崩溃当前调用不盲重放 | pre/post commit、工具副作用、terminal-once、旧 ACK |
+| 通用复杂度归底座/SDK | contract/依赖与插件代码审查；Host/SDK 无数据库依赖 |
+| 数值策略有实测依据 | 冷启动及总延迟 p95/p99、RSS/PSS/FD、回收与重启频率 |
+
+本次只验证文档范围、来源和线上发布；未运行上述产品行为测试。实现必须先定义失败/成功断言，使用现有受控 fixture；新增持久 schema/迁移、改变业务权限、削弱恢复 guard 或修改客户端协议需要先重定范围。正常客户端不新增 worker 心跳、重启或池管理义务。
 
 ## 相关资料
 
