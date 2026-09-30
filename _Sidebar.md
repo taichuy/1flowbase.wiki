@@ -20,6 +20,11 @@
 - Smart routing: [中文](Smart-LLM-Routing-for-AI-Agents-CN) / [EN](Smart-LLM-Routing-for-AI-Agents)
 - Token BOM: [中文](Token-Bill-of-Materials-for-Claude-Code-Agents-CN) / [EN](Token-Bill-of-Materials-for-Claude-Code-Agents)
 
+## Evaluation Checklists
+
+- AI gateway: [EN](Evaluate-a-Self-Hosted-AI-Gateway) / [中文](Evaluate-a-Self-Hosted-AI-Gateway-CN)
+- Run-review app: [EN](Prototype-an-AI-Run-Review-App) / [中文](Prototype-an-AI-Run-Review-App-CN)
+
 ## 插件扩展
 
 - [插件扩展总览](Plugin-Extensions-CN)

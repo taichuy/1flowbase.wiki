@@ -21,6 +21,13 @@ Agent client -> one virtual model endpoint -> workflow -> trace / tokens / cost 
 | Route one client endpoint across several models | [智能路由](Smart-LLM-Routing-for-AI-Agents-CN) / [English](Smart-LLM-Routing-for-AI-Agents) |
 | Understand token usage and agent cost | [Claude Code Agent 的 Token BOM](Token-Bill-of-Materials-for-Claude-Code-Agents-CN) / [English](Token-Bill-of-Materials-for-Claude-Code-Agents) |
 
+## Evaluate a Scenario
+
+- Application teams choosing a shared model API: [gateway checklist](Evaluate-a-Self-Hosted-AI-Gateway) / [中文](Evaluate-a-Self-Hosted-AI-Gateway-CN)
+- Internal-tools teams building a run investigation queue: [run-review prototype checklist](Prototype-an-AI-Run-Review-App) / [中文](Prototype-an-AI-Run-Review-App-CN)
+
+These checklists separate source-documented capabilities from the checks to run on your own installation. They do not claim a completed deployment test.
+
 ## What 1flowbase Is
 
 1flowbase is not only a model proxy and not only a workflow canvas.
