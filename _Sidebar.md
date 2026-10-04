@@ -15,6 +15,8 @@
 
 ## Use Cases
 
+- [ChatGPT MCP：API Key 授权图文指南](ChatGPT-MCP-API-Key-Authorization-CN)
+
 - GLM vision: [中文](Make-GLM-5.2-See-Images-in-Claude-Code-with-1flowbase-CN) / [EN](Make-GLM-5.2-See-Images-in-Claude-Code-with-1flowbase)
 - Fusion workflow: [中文](Fusion-Style-Workflow-CN) / [EN](Fusion-Style-Workflow)
 - Smart routing: [中文](Smart-LLM-Routing-for-AI-Agents-CN) / [EN](Smart-LLM-Routing-for-AI-Agents)
