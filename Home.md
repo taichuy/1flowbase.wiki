@@ -80,6 +80,8 @@ Use this when Claude Code or another agent client feels expensive, slow, or opaq
 
 ## Engineering Notes
 
+- 树状表接口与组织示例：[中文](Ordered-Tree-Tables-CN) / [English](Ordered-Tree-Tables)
+
 - [1flowbase 架构目录](Architecture-CN)
 - [请求架构与 Interface Invocation 生命周期](Request-Architecture-and-Invocation-Lifecycle-CN)
 - [Console Route Registry 路由注册指南](Console-Route-Registry-Route-Registration-CN)

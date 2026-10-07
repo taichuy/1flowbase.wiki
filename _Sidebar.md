@@ -35,6 +35,8 @@
 
 ## Engineering
 
+- 树状表接口与组织示例：[中文](Ordered-Tree-Tables-CN) / [English](Ordered-Tree-Tables)
+
 - [架构目录](Architecture-CN)
 - [请求架构与调用生命周期](Request-Architecture-and-Invocation-Lifecycle-CN)
 - [插件组合架构（当前实现与边界）](Plugin-Composition-Architecture-CN)
