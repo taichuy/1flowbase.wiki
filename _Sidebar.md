@@ -35,6 +35,7 @@
 
 ## Engineering
 
+- [MCP tool-call checks (EN / 中文要点)](Three-Checks-Before-You-Let-an-Agent-Call-a-Tool)
 - 树状表接口与组织示例：[中文](Ordered-Tree-Tables-CN) / [English](Ordered-Tree-Tables)
 
 - [架构目录](Architecture-CN)
