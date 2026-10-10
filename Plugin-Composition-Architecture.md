@@ -1,10 +1,10 @@
 # Plugin composition and event delivery
 
-Source baseline: `513ce31a4387cf2b885866ee849b912425629edf`. Change record: [#2325](https://github.com/taichuy/1flowbase/issues/2325). [Architecture](Architecture) · [September 2026 diagrams and historical evidence, Chinese](Archive-Plugin-Composition-2026-09-CN).
+Repository source: [`533d8acfd`](https://github.com/taichuy/1flowbase/blob/533d8acfddb1ffdf01700d80a42ba649120a902e/docs/architecture/plugin-composition.en.md).
 
 [中文](Plugin-Composition-Architecture-CN)
 
-This document describes current contracts, not a release acceptance claim. See the [historical #2007 test inventory](https://github.com/taichuy/1flowbase/blob/dev/docs/architecture/archive/2007/plugin-composition-test-batch.md) for that stage's commands. Later namespaced event contracts are described in the [invocation lifecycle](https://github.com/taichuy/1flowbase/blob/dev/docs/architecture/interface-lifecycle.md); Create → A → B/C below is a concrete example.
+This document describes current contracts, not a release acceptance claim. See the [historical #2007 test inventory](https://github.com/taichuy/1flowbase/blob/533d8acfddb1ffdf01700d80a42ba649120a902e/docs/architecture/archive/2007/plugin-composition-test-batch.md) for that stage's commands. Later namespaced event contracts are described in the [invocation lifecycle](Request-Architecture-and-Invocation-Lifecycle-CN); Create → A → B/C below is a concrete example.
 
 ## Governance and authorization
 
@@ -35,18 +35,7 @@ In the example, A contributes Create.before hooks and an owned collection. Its e
 
 The Create fact and Outbox targets commit in the business transaction. A's derived publication commits in a separate transaction. B/C effects and consumption receipts commit atomically through PluginData. Idempotency uses installation/workspace/contribution/event, not worker generation. This does not guarantee exactly-once external side effects. The in-process AfterCommit lane does not replace durable Outbox delivery.
 
-
-### Generic interfaces versus the legacy Create example
-
-The six-stage Create adapter above is a specific existing contract, not permission for every managed interface to control the same phases:
-
-| Phase | Generic managed interface (schema frame v1 / reference v2) | Legacy Create adapter |
-| --- | --- | --- |
-| Authorization / Admission | Continue or deny; core denial cannot be reversed | Existing continue/deny semantics |
-| Before | Observe only; no input patching or veto of the primary call | Read-only, with the original veto capability; no input patching |
-| After / Failure / Completion | Observe only; failure cannot overwrite the primary result | Existing observation-only semantics |
-
-The Host validates each outcome against its phase. Returning Deny cannot grant a plugin control over generic Before. Kernel typed Hook capabilities and the wire capabilities exposed to ordinary managed plugins are separate. See the [invocation lifecycle](Request-Architecture-and-Invocation-Lifecycle#execution-and-extensions).
+The legacy Create veto is adapter-specific; generic managed Before only observes. The [lifecycle permission table](https://github.com/taichuy/1flowbase/blob/533d8acfddb1ffdf01700d80a42ba649120a902e/docs/architecture/plugin-lifecycle-contracts.en.md#managed-interface-phase-permissions) owns these rules; this example does not grant broader plugin authority.
 
 ## History, recovery and retirement
 
@@ -71,5 +60,3 @@ Shutdown closes dispatcher admission and waits for its batch, then composition o
 The original archive SHA-256 identifies an installed `plugin_id + version`. Reinstalling exactly those bytes may restore missing artifacts while retaining installation ID, disabled intent, contribution metadata, authority revisions and backlog. Repacking different bytes is rejected even if the manifest looks identical. Admission and commit share a database identity lock, including single-connection pools and concurrent first installs.
 
 Legacy installations without a reliable checksum cannot adopt a new archive identity. A new version is a separate installation and explicit candidate switch; neither grants nor frozen deliveries transfer automatically. Historical ownership comes from durable installation/workspace/target identity, not today's manifest. Missing old graphs prevent resume and protect needed artifacts from deletion.
-
-Acceptance: [CI 38019783631](https://github.com/taichuy/1flowbase/actions/runs/38019783631): 73 Rust tests and 8 Node tests passed. This evidence covers the finite #2325 matrix, not full-repository or production-deployment acceptance.

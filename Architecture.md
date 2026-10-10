@@ -2,7 +2,7 @@
 
 [中文](Architecture-CN)
 
-Source baseline: `513ce31a4387cf2b885866ee849b912425629edf`. This index describes current contracts and stable ownership. Runtime acceptance is tied to a specific commit and report; historical results do not certify today's code. See [#2325](https://github.com/taichuy/1flowbase/issues/2325) for this change and its evidence.
+Source baseline: `533d8acfddb1ffdf01700d80a42ba649120a902e`. This index describes current contracts and stable ownership. Runtime acceptance is tied to a specific commit and report; historical results do not certify today's code. See [#2325](https://github.com/taichuy/1flowbase/issues/2325) for this change and its evidence.
 
 ## Design principles
 
@@ -27,8 +27,8 @@ Business commit, invocation terminal, protocol delivery and subscriber ACK are s
 
 - [Request and invocation lifecycle](Request-Architecture-and-Invocation-Lifecycle)
 - [Plugin composition](Plugin-Composition-Architecture)
-- [Plugin lifecycle contracts](https://github.com/taichuy/1flowbase/blob/dev/docs/architecture/plugin-lifecycle-contracts.en.md)
-- [Managed data models](https://github.com/taichuy/1flowbase/blob/dev/docs/architecture/plugin-managed-data-model.md)
+- [Plugin lifecycle contracts](https://github.com/taichuy/1flowbase/blob/533d8acfddb1ffdf01700d80a42ba649120a902e/docs/architecture/plugin-lifecycle-contracts.en.md)
+- [Managed data models](https://github.com/taichuy/1flowbase/blob/533d8acfddb1ffdf01700d80a42ba649120a902e/docs/architecture/plugin-managed-data-model.md)
 
 Protocol adapters consume compiled registries, bindings and authorization projections. Calls freeze identity instead of assembling routes dynamically. UI visibility is not authorization.
 
@@ -40,9 +40,9 @@ Current workspace snapshots, retained snapshots, frozen references and retiremen
 
 ## Runtime and recovery
 
-- [Runtime Backend and its six Ports](https://github.com/taichuy/1flowbase/blob/dev/docs/architecture/runtime-extension-backend-evolution.md) (Chinese)
-- [AI Gateway observation](https://github.com/taichuy/1flowbase/blob/dev/docs/architecture/ai-gateway-observation.md) (Chinese)
-- [Hot replay and cold recovery](https://github.com/taichuy/1flowbase/blob/dev/docs/architecture/runtime-replay/README.en.md)
+- [Runtime Backend and its six Ports](https://github.com/taichuy/1flowbase/blob/533d8acfddb1ffdf01700d80a42ba649120a902e/docs/architecture/runtime-extension-backend-evolution.en.md) (Chinese)
+- [AI Gateway observation](https://github.com/taichuy/1flowbase/blob/533d8acfddb1ffdf01700d80a42ba649120a902e/docs/architecture/ai-gateway-observation.en.md) (Chinese)
+- [Hot replay and cold recovery](https://github.com/taichuy/1flowbase/blob/533d8acfddb1ffdf01700d80a42ba649120a902e/docs/architecture/runtime-replay/README.en.md)
 
 The sole composition root, `api-server`, owns an in-process Host. Business code uses stable Ports; Host/SDK own worker correlation, backpressure, cancellation and exit. Gateway protocol mapping, AI Native execution and provider adaptation remain separate.
 
@@ -51,14 +51,18 @@ Required facts must commit before the matching generation terminal and reclamati
 ## Data and consumers
 
 - [PostgreSQL trees and cursor pagination](Ordered-Tree-Tables)
-- [MCP return controls](https://github.com/taichuy/1flowbase/blob/dev/docs/architecture/mcp/return-controls.md) (Chinese)
-- [Orchestration diagnostics](https://github.com/taichuy/1flowbase/blob/dev/docs/architecture/orchestration/validation-diagnostics.en.md)
+- [MCP return controls](https://github.com/taichuy/1flowbase/blob/533d8acfddb1ffdf01700d80a42ba649120a902e/docs/architecture/mcp/return-controls.md) (Chinese)
+- [Orchestration diagnostics](https://github.com/taichuy/1flowbase/blob/533d8acfddb1ffdf01700d80a42ba649120a902e/docs/architecture/orchestration/validation-diagnostics.en.md)
 - [Schema UI layering](Schema-UI-Layering-CN) (Chinese)
 
 The backend owns data, permissions and state. Frontends consume canonical DTO field names without output compatibility layers. PostgreSQL handles transactions and relational queries; pagination and on-demand details preserve complete access. Outbox claiming and fencing retain their transaction owner rather than relying on a new message broker to establish correctness.
 
 ## Evidence and maintenance
 
-The [repository index](https://github.com/taichuy/1flowbase/blob/dev/docs/architecture/README.md) contains current topics. [Archives](https://github.com/taichuy/1flowbase/tree/dev/docs/architecture/archive) preserve historical scope, commands and candidate evidence. Research is not an implementation claim. Documentation publication is separate from deployment; #2325 records the frozen candidate and centralized QA.
+The [repository index](https://github.com/taichuy/1flowbase/blob/533d8acfddb1ffdf01700d80a42ba649120a902e/docs/architecture/README.md) contains current topics. [Archives](https://github.com/taichuy/1flowbase/tree/dev/docs/architecture/archive) preserve historical scope, commands and candidate evidence. Research is not an implementation claim. Documentation publication is separate from deployment; #2325 records the frozen candidate and centralized QA.
 
 Acceptance: [CI 38019783631](https://github.com/taichuy/1flowbase/actions/runs/38019783631): 73 Rust tests and 8 Node tests passed. This evidence covers the finite #2325 matrix, not full-repository or production-deployment acceptance.
+
+## Documentation maintenance
+
+The [repository index](https://github.com/taichuy/1flowbase/blob/533d8acfddb1ffdf01700d80a42ba649120a902e/docs/architecture/README.md) separates current contracts, research and historical evidence. Phase permissions belong to lifecycle contracts; diagnostic capture belongs to AI Gateway evidence. Research adoption notes and the #2228 evidence index retain their historical scope. This documentation update does not claim a new product test run.

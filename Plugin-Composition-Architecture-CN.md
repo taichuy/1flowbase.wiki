@@ -1,10 +1,11 @@
 # 插件组合与事件交付
 
-源码基线：`513ce31a4387cf2b885866ee849b912425629edf`。整改记录：[#2325](https://github.com/taichuy/1flowbase/issues/2325)。[架构目录](Architecture-CN) · [2026-09 阶段图示与历史验收](Archive-Plugin-Composition-2026-09-CN)。
+仓库维护源: [`533d8acfd`](https://github.com/taichuy/1flowbase/blob/533d8acfddb1ffdf01700d80a42ba649120a902e/docs/architecture/plugin-composition.md).
+[2026-09 阶段记录](Archive-Plugin-Composition-2026-09-CN)。
 
 [English](Plugin-Composition-Architecture)
 
-本文维护当前组合契约。当前验收以实际提交与测试报告为准；[#2007 历史测试入口](https://github.com/taichuy/1flowbase/blob/dev/docs/architecture/archive/2007/plugin-composition-test-batch.md)不作为当前通过证据。通用命名空间事件的后续边界见[调用生命周期](https://github.com/taichuy/1flowbase/blob/dev/docs/architecture/interface-lifecycle.md#契约驱动的插件事件)，下述 Create → A → B/C 是具体实例。
+本文维护当前组合契约。当前验收以实际提交与测试报告为准；[#2007 历史测试入口](https://github.com/taichuy/1flowbase/blob/533d8acfddb1ffdf01700d80a42ba649120a902e/docs/architecture/archive/2007/plugin-composition-test-batch.md)不作为当前通过证据。通用命名空间事件的后续边界见[调用生命周期](Request-Architecture-and-Invocation-Lifecycle-CN#契约驱动的插件事件)，下述 Create → A → B/C 是具体实例。
 
 ## 治理、安装与授权
 
@@ -37,18 +38,7 @@ Extension Center 的 installed/:installation_id 下提供以下独立操作；PO
 
 每次调用冻结图、绑定、artifact、generation 和执行身份。候选只有在权限与版本仍有效时才能发布；过期候选不能恢复已撤销权限。旧调用继续持有原快照，新调用使用完整发布的新快照，禁止拼接不同版本或查找 latest 作为替代。
 
-
-### 通用接口与旧 Create 示例的区别
-
-本节的 Create 六阶段是既有 adapter 的具体契约，不代表所有受管接口都有相同控制权限：
-
-| 阶段 | 通用受管接口（schema frame v1 / reference v2） | 旧 Create adapter |
-| --- | --- | --- |
-| Authorization / Admission | 可继续或否决，不能推翻核心拒绝 | 保留原来的继续或否决 |
-| Before | 仅观察，不 patch 输入、不否决主调用 | 只读且可按原契约否决，不 patch 输入 |
-| After / Failure / Completion | 仅观察，失败不能覆盖主结果 | 保持观察语义，不改写主结果 |
-
-通用协议由 Host 校验阶段与 outcome 的对应关系；插件不能通过返回 Deny 获得未开放的 Before 控制权。Kernel 的 typed Hook 能力与对普通受管插件开放的 wire 能力分别判断。详见[请求生命周期](Request-Architecture-and-Invocation-Lifecycle-CN#执行阶段与扩展计划)。
+旧 Create 的 Before 否决是该 adapter 的特例；通用受管 Before 仅观察。阶段权限统一见[生命周期权限表](https://github.com/taichuy/1flowbase/blob/533d8acfddb1ffdf01700d80a42ba649120a902e/docs/architecture/plugin-lifecycle-contracts.md#受管接口阶段权限)，不能从本节示例扩大插件权限。
 
 ## A → B/C 与两种事务
 
@@ -100,5 +90,3 @@ required 事件通道保留背压，诊断通道即使接收者丢弃也保留�
 缺少可靠历史 checksum 的旧安装不能凭当前 manifest 认领或回填内容身份，恢复请求明确拒绝。新版本仍按独立安装、候选显式授权及正式切换执行；原版本授权不会自动授给候选，旧冻结投递也不转交新版本。
 
 历史投递归属依据已持久的安装身份、workspace 与冻结目标，不依赖当前 manifest 的 contribution 列表。停用及完整 host/composition 重启后，旧暂停记录仍可查、精确定位，并阻止删除所需制品；原 epoch 或执行图不可用时明确拒绝恢复。未知 legacy 记录保守保留并阻止清理，不能由新 manifest 推断归属。
-
-验收：[CI 38019783631](https://github.com/taichuy/1flowbase/actions/runs/38019783631)，73 个 Rust 测试、8 个 Node 测试通过。此次结果只覆盖 #2325 的有限矩阵，不代表全仓或生产部署验收。
