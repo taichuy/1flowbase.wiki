@@ -35,6 +35,19 @@ In the example, A contributes Create.before hooks and an owned collection. Its e
 
 The Create fact and Outbox targets commit in the business transaction. A's derived publication commits in a separate transaction. B/C effects and consumption receipts commit atomically through PluginData. Idempotency uses installation/workspace/contribution/event, not worker generation. This does not guarantee exactly-once external side effects. The in-process AfterCommit lane does not replace durable Outbox delivery.
 
+
+### Generic interfaces versus the legacy Create example
+
+The six-stage Create adapter above is a specific existing contract, not permission for every managed interface to control the same phases:
+
+| Phase | Generic managed interface (schema frame v1 / reference v2) | Legacy Create adapter |
+| --- | --- | --- |
+| Authorization / Admission | Continue or deny; core denial cannot be reversed | Existing continue/deny semantics |
+| Before | Observe only; no input patching or veto of the primary call | Read-only, with the original veto capability; no input patching |
+| After / Failure / Completion | Observe only; failure cannot overwrite the primary result | Existing observation-only semantics |
+
+The Host validates each outcome against its phase. Returning Deny cannot grant a plugin control over generic Before. Kernel typed Hook capabilities and the wire capabilities exposed to ordinary managed plugins are separate. See the [invocation lifecycle](Request-Architecture-and-Invocation-Lifecycle#execution-and-extensions).
+
 ## History, recovery and retirement
 
 Targets retain exact epoch, graph, handler/version, artifact and binding. Missing old epochs after restart pause conservatively; they never resolve to the current version. Re-granting or re-enabling does not automatically resume delivery. Resume requires event/subscriber IDs and the expected graph/handler/version, then revalidates exact identity and current authority. Retirement rejects current targets, live references and pending durable work. Unknown legacy history remains conservative and blocks unsafe recovery/deletion. Each claim has a fresh identity; a stale ACK cannot complete a newer claim.

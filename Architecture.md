@@ -25,7 +25,7 @@ Business commit, invocation terminal, protocol delivery and subscriber ACK are s
 
 ## Requests and plugins
 
-- [Request lifecycle](https://github.com/taichuy/1flowbase/blob/dev/docs/architecture/interface-lifecycle.md) (Chinese)
+- [Request and invocation lifecycle](Request-Architecture-and-Invocation-Lifecycle)
 - [Plugin composition](Plugin-Composition-Architecture)
 - [Plugin lifecycle contracts](https://github.com/taichuy/1flowbase/blob/dev/docs/architecture/plugin-lifecycle-contracts.en.md)
 - [Managed data models](https://github.com/taichuy/1flowbase/blob/dev/docs/architecture/plugin-managed-data-model.md)

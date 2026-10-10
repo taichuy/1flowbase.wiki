@@ -1,562 +1,370 @@
-# 请求架构与 Interface Invocation 生命周期
+# 请求架构与调用生命周期
 
-本文回答一个核心问题：一次请求从 HTTP、MCP 或内部入口进入 1flowbase 后，经过哪些确定阶段，最终如何产生业务结果、流式事件、错误和可审计 Receipt。
+[English](Request-Architecture-and-Invocation-Lifecycle) · [架构目录](Architecture-CN) · [插件组合](Plugin-Composition-Architecture-CN)
 
-> [!NOTE]
-> 本文只描述长期架构、责任边界和不变量。代码覆盖、候选版本、迁移进度与验收结果属于阶段性事实，由 Issue、Assembly Receipt 和质量门禁承载。
+本文与[仓库架构文档](https://github.com/taichuy/1flowbase/blob/513ce31a4387cf2b885866ee849b912425629edf/docs/architecture/interface-lifecycle.md)同步，源码核对基线为 `513ce31a4387cf2b885866ee849b912425629edf`。AGENTS 保存执行约束，skill 保存实现与验收方法。本次仅更新说明，未重新执行产品行为测试；历史通过记录不能作为全部接口已验收的证明。[同步前旧页面](Archive-Request-Architecture-2026-10-10-CN)仅供追溯。
 
-## 成品目标与建设顺序
+## 一次调用的总体结构
 
-1flowbase 以业务 Interface 作为统一能力契约：人类通过 GUI 发起 HTTP 等调用，AI Agent 通过 MCP/WebMCP 发起调用。两者调用同一业务意图时，遵守同一核心权限、业务规则、执行计划与终态语义；不要求协议编码、响应包装或调用 ID 完全相同。
+```mermaid
+flowchart LR
+    A["协议适配器<br/>HTTP / SSE / WebSocket / MCP / WebMCP"] --> B["统一接口层<br/>冻结计划、身份、阶段、终态"]
+    B --> C["业务层<br/>typed Handler / Use Case / Domain"]
+    C --> D["执行层<br/>Repository / Transaction / Runtime Port"]
+    D --> E["结果与收尾"]
+    E --> F["协议投影"]
+```
 
-本文定义目标成品，不表示当前源码已经全部实现或验收通过。建设与验收分成两个有先后依赖的阶段：
+这是逻辑调用关系，不是 Cargo 依赖图。认证由宿主 factory 在业务 Kernel Resolve 前完成，细节见[契约与身份](#contracts-and-identity)。`public / console / runtime` 等入口分区也不是上图四个责任平面；同一入口分区的请求仍经过各责任平面。
 
-| 阶段 | 成品职责 | 完成依据 |
+## 按问题阅读
+
+| 顺序 | 问题 | 章节 |
 | --- | --- | --- |
-| 第一阶段：接口生命周期管理 | 所有业务入口统一管理；Interface/Binding/Principal/Plan/Attempt/Receipt 职责明确；阶段、扩展契约、执行顺序、核心权限、冻结身份与有界终态正确 | 接口层真实入口与状态路径证据；空计划及已绑定计划的执行契约；HTTP/MCP 核心业务等价 |
-| 第二阶段：三级插件可时空组合性开放 | HostExtension、RuntimeExtension、CapabilityPlugin 在各自允许的边界内声明、加载、绑定、组合与执行；审计权限、依赖、版本、隔离和运行时身份 | 真实插件从声明到执行的装配证据，以及合法/非法组合、启停升级和在途调用隔离证据 |
+| 1 | 请求从哪里进入，代码放在哪里？ | [入口、装配与模块职责](#ingress-and-ownership) |
+| 2 | 谁在调用，哪些身份不能变化？ | [契约、认证与冻结身份](#contracts-and-identity) |
+| 3 | 执行顺序是什么，扩展能做什么？ | [执行阶段与扩展计划](#execution-and-extensions) |
+| 4 | 断开、取消、提交和收尾是什么关系？ | [终态、收尾与交付](#finalization-and-delivery) |
+| 5 | 怎样证明重构保持协议和业务效果？ | [等价性与验收证据](#equivalence-and-evidence) |
 
-第一阶段提供稳定的承载契约，第二阶段验证插件开放是否真正满足这些契约。接口生命周期完整，不能单独推出插件加载开放完整；某个业务接口尚无真实插件装配，也不能单独推出其生命周期不完整。
+人通过 GUI/HTTP、AI 通过 MCP/WebMCP 调用等价业务意图时，应遵守同一核心权限、业务规则与终态语义。协议包装、调用 ID 可以不同；可关联身份和业务效果必须符合各自契约。
 
-```text
-第一阶段：定义并兑现统一接口生命周期
-  Interface + Binding + Core policy + Extension points + Frozen Plan + Receipt
-                                  │
-                                  ▼
-第二阶段：在已有契约上开放并审计三级插件的空间与时间组合
-  Plugin declaration → Loader / activation → Graph / Registry → Invocation
-```
+## 维护边界
 
-### 第一阶段的成品判据
+- 本文描述架构与不变量，不将某次 CI 通过写成所有接口、所有输入已验证。
+- 接口生命周期管理先提供统一契约；三级插件开放再验证真实声明、加载、组合与执行。受控 plan 测试不能替代真实插件装配，合法空计划也不是缺陷。
+- 当前实现查源码，候选覆盖查对应 Issue/Assembly Receipt/测试报告；旧 receipt 保留执行版本，不改写为当前验收结果。
+- 详细 crate owner 与依赖以 [crates/AGENTS.md](https://github.com/taichuy/1flowbase/blob/513ce31a4387cf2b885866ee849b912425629edf/api/crates/AGENTS.md) 为准；宿主规则见 [api/AGENTS.md](https://github.com/taichuy/1flowbase/blob/513ce31a4387cf2b885866ee849b912425629edf/api/AGENTS.md)。本文只解释边界，不复制完整目录表。
+- 新增解释归入对应章节，保留目录导航，避免重复说明与任务日志。新增行为或改变权限/事务语义需单独定界，不能通过文档同步隐式批准。
 
-- 实际外部 Endpoint 与装配 Inventory 同源且完全覆盖；每个业务入口唯一解析 Binding/Plan，控制入口显式分类，无业务旁路。
-- GUI/HTTP、MCP/WebMCP 对等价意图、身份、权限、初始业务状态和配置产生等价业务结果与副作用；多层调用保留各自调用身份和可关联关系，外层生命周期不能被下游调用替代。
-- 生命周期开放点已有清晰的 typed contract、能力权限、事实可见性和执行顺序。允许空扩展计划；有适用且已绑定的执行计划时，调用方不能绕过、替换或静默忽略它。
-- Core Authorization / Admission 先执行，扩展只能进一步收缩许可；拒绝后不得继续执行业务 Handler。是否开放某种插件到某个节点，由第二阶段结合插件类别审计，不因节点存在而自动开放。
-- 每次调用固定 Registry/Graph/Plan，Dispatch 后固定 Attempt/Target；在途调用不得混入另一快照中的实现或策略。
-- 正常成功、业务失败、认证/授权拒绝、取消、超时均有准确的阶段和终态记录；认证拒绝的身份缺失、收尾执行状态、协议投影和业务提交边界必须如实表达。
-- unary 和 stream 遵守相同终态规则；收尾有独立总预算和明确等待 owner，observer 故障不能覆盖主结果。
 
-这些判据不要求为验证接口管理而新建插件 manifest、加载器或特定业务插件；真实三级插件装配与组合证明留到第二阶段。既有执行机制可用受控注册的 plan 验证，但该证据只能证明接口契约，不能冒充生产插件加载证明。
+<a id="ingress-and-ownership"></a>
 
-## 第一性原理
+## 入口、装配与模块职责
 
-一次后端调用必须能够回答：
-
-```text
-调用什么能力？
-从哪个协议入口调用？
-谁在调用？
-是否允许调用？
-当前是否可以执行？
-由哪个实现和运行实例执行？
-最终产生了什么结果？
-使用了哪个插件、计划和版本？
-```
-
-因此需要区分：
-
-```text
-Interface：做什么
-Binding：从哪里、通过什么协议调用
-Principal：谁在调用
-Compiled Plan：本次调用采用哪些策略和实现
-Attempt：由哪个具体目标执行
-Receipt：实际经历了什么阶段和终态
-```
-
-## 统一逻辑架构
-
-成品中所有业务外部入口必须进入 Canonical Interface；HTTP、SSE、WebSocket、MCP/WebMCP，以及按契约接入的 Internal/Worker 调用，在协议边界之后采用同一套逻辑架构。内部调用的覆盖集合、持久重试与调度责任另行明确，不能由这张逻辑图推导为已经全量接入：
+### 装配产生覆盖真值
 
 ```mermaid
 flowchart TB
-    Sources["Request Sources<br/>HTTP / SSE / WebSocket / MCP / Internal"]
-    Adapters["Protocol Adapters<br/>解析协议、提取短生命周期 Credential、投影结果"]
-
-    subgraph Canonical["Canonical Interface Plane"]
-        Resolve["Binding Resolve<br/>binding_id + protocol"]
-        Plan["Frozen Compiled Invocation Plan<br/>Definition + Binding + AuthN + AuthZ + Admission + Hooks + Handler"]
-        AuthN["PrincipalEstablished<br/>Credential → sealed Principal"]
-        AuthZ["Authorized<br/>Core decision → ordered extension vetoes"]
-        Admission["Admitted<br/>Core decision → ordered extension vetoes"]
-        Before["Prepared<br/>typed Before Hooks"]
-        Dispatch["Dispatched<br/>freeze Attempt / Target / Generation"]
-        Terminal["Terminal Receipt<br/>Completed / Rejected / Failed / Cancelled"]
-    end
-
-    Graph["Boot Snapshot / Effective Extension Graph"] --> Plan
-    Sources --> Adapters --> Resolve --> Plan --> AuthN --> AuthZ --> Admission --> Before --> Dispatch
-    Dispatch --> Handler["exactly-one Typed Handler"]
-    Handler --> App["Application Use Case"] --> Domain["Domain Invariant"]
-    Domain --> Execution["Repository / Transaction / Orchestration / RuntimeExecutionPort"]
-    Execution --> Outcome{"Target outcome"}
-    Outcome -->|success| After["PostProcessed<br/>After Hooks"]
-    Outcome -->|failed / rejected| Failure["Failure Hooks"]
-    Outcome -->|cancelled| Completion["Completion Hooks<br/>observe intended terminal"]
-    After --> Completion
-    Failure --> Completion
-    Completion --> Terminal
-    Resolve -. unresolved binding / activation .-> Ingress["Ingress Diagnostic<br/>safe classification + correlation; no fabricated Principal"]
-    AuthN -. reject / cancel .-> Completion
-    AuthZ -. reject / cancel .-> Completion
-    Admission -. reject / cancel .-> Completion
-    Before -. reject / cancel .-> Completion
-    Terminal --> Projection["Protocol Projection<br/>HTTP / Stream / MCP / Internal Result"]
+    R["受控 route / merge / nest"] --> M["实际 Router"]
+    R --> I["实际 Endpoint Inventory"]
+    G["Effective Graph + activated factories + typed handlers"] --> S["冻结 Registry snapshot"]
+    I --> V["发布前交叉校验"]
+    S --> V
+    P["OpenAPI / descriptor / MCP methods"] --> V
+    V --> C["分类完整、Binding 唯一的可发布入口"]
 ```
 
-这张图是统一架构。协议差异只存在于 Adapter/Projection，业务差异只存在于 typed Handler 之后。Interface Plane 统一身份、权限、准入、插件阶段、执行计划和终态，不统一 Cookie、HTTP 对象、数据库事务或 Runtime Host。
-
-## External Endpoint Coverage Contract
-
-不同协议保留各自静态 Adapter，但所有外部 Endpoint 必须进入同一个可计算 Inventory，并满足以下分类规则：
-
-```text
-HTTP / SSE / WebSocket / MCP / Internal
-                         │
-                         ▼
-                 Static Protocol Adapter
-                         │
-                         │
-                         ▼
-              Frozen Binding / Compiled Plan
-                         │
-                         ▼
-             AuthN → AuthZ → Admission → Hooks
-                         │
-                         ▼
-                 exactly-one Typed Handler
-                         │
-                         ▼
-              Application / Domain / Runtime
-                         │
-                         ▼
-              Terminal → Protocol Projection
-```
-
-统一的不是 Cookie、HTTP Header、MCP JSON 或 Runtime Host，而是协议无关的 Interface 语义和 Invocation Lifecycle。
-
-```text
-Coverage Invariants
-├─ Business Invocation → 100% Canonical Interface Lifecycle
-├─ Protocol / Operational Control → 100% explicit classification
-├─ UNCLASSIFIED = 0
-├─ Business Direct Route bypass = 0
-└─ production fallback / dual-run / 双写 = 0
-```
-
-真实 Router 的构造声明必须同时产出实际 Endpoint Inventory；受控 merge/nest 也必须携带对应 Inventory，不能维护一份与挂载脱离的手写清单。再以 OpenAPI、动态 descriptor、MCP method 与冻结 Registry 交叉校验，不能只扫描其中一个投影。
+实际挂载与 Inventory 从同一构造声明产生，不能以另一份手写清单证明路由覆盖。静态协议适配器保持静态；请求期间不能临时创建 Route 或拼装另一套执行计划。
 
 ```text
 ActualEndpoints = Business ⊎ ProtocolControl ⊎ OperationalControl
 Business Endpoint → exactly-one Binding → exactly-one Compiled Plan
 ```
 
-这里的集合关系是覆盖与互斥分类约束，不表示每个 Interface 只能有一个 Binding。任何未知 Endpoint、未知 Binding、重复来源或业务/控制分类冲突都必须在发布前 fail closed。Protocol / Operational Control 只能进入显式有限 allowlist，不能借控制分类绕过业务生命周期。
+这些是目标集合与互斥分类约束，不表示每个 Interface 只能有一个 Binding。未分类、重复来源、未知 Binding、无实际挂载和业务/控制分类冲突应在发布前拒绝。控制入口只能进入明确的有限分类，不能把业务入口改名为 control 来绕过 Kernel。
 
-协议 Route 是静态 Adapter；插件或 Registry 不在请求期间动态创建 Route。启动期把 Definition、Binding、Authentication activation、Decision、Hook 与 Handler 编译进冻结 Snapshot，请求期只解析并执行计划。
+### 四个责任平面
 
-## 统一架构的四个责任平面
+| 平面 | 拥有的复杂度 | 不负责 |
+| --- | --- | --- |
+| Protocol Adapter | 协议解析、credential 接入、结果投影 | 绕过计划直接执行业务 |
+| Canonical Interface | Definition/Binding/Plan、调用阶段与 Receipt | 业务事务、凭证解析、插件加载 |
+| Business | 业务授权策略、不变量、状态流转和事务意图 | 解析 Cookie/SSE/MCP transport |
+| Execution | SQL、存储、编排与窄 Runtime Port 的执行 | 重新定义业务权限或调用身份 |
 
-```text
-┌────────────────────────────────────────────────────────────────────┐
-│                         Protocol Adapters                          │
-│ HTTP / SSE / WebSocket / MCP / bounded Internal                  │
-│ 解析协议、提取短生命周期 Credential、投影协议结果                   │
-└──────────────────────────────┬─────────────────────────────────────┘
-                               │
-                               ▼
-┌────────────────────────────────────────────────────────────────────┐
-│                    Canonical Interface Plane                       │
-│                                                                    │
-│ Interface Definition                                               │
-│       + Protocol Binding                                           │
-│       + Principal Profile                                          │
-│       + AuthZ / Admission / Extension / Handler                    │
-│       = Compiled Invocation Plan                                   │
-│                                                                    │
-│                Invocation Lifecycle Engine                         │
-│                Invocation Receipt                                  │
-└──────────────────────────────┬─────────────────────────────────────┘
-                               │
-                               ▼
-┌────────────────────────────────────────────────────────────────────┐
-│                         Business Plane                             │
-│ Typed Handler → Application Use Case → Domain Invariant            │
-└──────────────────────────────┬─────────────────────────────────────┘
-                               │
-                               ▼
-┌────────────────────────────────────────────────────────────────────┐
-│                         Execution Plane                            │
-│ Repository / Transaction / Orchestration / RuntimeExecutionPort    │
-└────────────────────────────────────────────────────────────────────┘
+`api-server` 是 Composition Root：把声明与具体实现装配到稳定 typed ports。Kernel 调用这些 ports，并不因此依赖具体 service、Storage、Plugin Framework 或 Runtime Host。
+
+```mermaid
+flowchart LR
+    IR["interface-runtime"] --> D["domain"]
 ```
 
-规范执行链为：
+此图才表示该 crate 的内部直接依赖。完整 Cargo 边只维护在 [crate 职责表](https://github.com/taichuy/1flowbase/blob/513ce31a4387cf2b885866ee849b912425629edf/api/crates/AGENTS.md)；不能把业务调用箭头误读成允许新增依赖。
 
-```text
-Static Protocol Route
-→ Frozen Protocol Binding
-→ Frozen Compiled Invocation Plan + Authentication activation
-→ correlated invocation-attempt identity
-→ Activated BuiltIn/Trusted HostExtension Authentication Factory
-→ credential → sealed Public/User/Application Principal
-→ Core Authorization → ordered extension vetoes
-→ Core Admission → ordered extension vetoes
-→ Before Hooks
-→ exactly-one typed Handler
-→ success: After Hooks
-  failed/rejected: Failure Hooks
-→ Completion Hooks（观察预定终态）
-→ Terminal Receipt
-→ Protocol Projection
+### 多协议与嵌套调用
+
+HTTP/SSE/WebSocket、MCP/WebMCP 保持各自输入、错误和流式协议。WebMCP 外层管理自身调用生命周期，下游业务 Invocation 通过 lineage 关联；下游已收尾不能证明外层也已收尾。
+
+Runtime Worker 是 Dispatch 后的执行目标；Background Worker/Schedule 是主动调用入口，两者不同。内部入口全集、System Principal、durable retry/ack 必须由其 owner 明确，不能由统一逻辑图推导为已全部接入。
+
+### 源码入口
+
+- [external_route_assembly.rs](https://github.com/taichuy/1flowbase/blob/513ce31a4387cf2b885866ee849b912425629edf/api/apps/api-server/src/external_route_assembly.rs)：挂载与 Inventory 同源构造。
+- [external_endpoint_catalog.rs](https://github.com/taichuy/1flowbase/blob/513ce31a4387cf2b885866ee849b912425629edf/api/apps/api-server/src/external_endpoint_catalog.rs)：覆盖分类与发布校验。
+- [WebMCP interface](https://github.com/taichuy/1flowbase/blob/513ce31a4387cf2b885866ee849b912425629edf/api/apps/api-server/src/routes/webmcp/interface.rs)：外层调用接入。
+
+
+<a id="contracts-and-identity"></a>
+
+## 契约、认证与冻结身份
+
+### 六个对象回答六个问题
+
+| 对象 | 回答的问题 |
+| --- | --- |
+| Interface Definition | 做什么：typed input/output/event/error、权限和执行模式 |
+| Protocol Binding | 从哪里调用：协议入口如何对应业务契约 |
+| Principal | 谁在调用：可信主体与授权上下文 |
+| Compiled Plan | 本次采用哪些认证、授权、准入、Hook 和 Handler |
+| Attempt | 由哪个目标、运行代次执行 |
+| Receipt | 实际经历哪些阶段、观察和终态 |
+
+Definition 不拥有 HTTP Header、数据库事务或 Runtime Worker。Binding 不拥有业务规则；一次调用按明确 binding_id 和 protocol 解析唯一计划，不能任取某 Interface 的第一条 Binding。
+
+### 认证在适配器终止凭证传播
+
+```mermaid
+flowchart LR
+    R["解析 Binding / activation<br/>冻结 snapshot、建立 attempt lineage"] --> A["宿主认证 factory<br/>瞬时 credential"]
+    A -->|成功| P["sealed Principal<br/>沿用 lineage 的 Envelope"]
+    A -->|拒绝| E["Principal 未建立<br/>拒绝 Receipt + 适用 Completion"]
+    P --> K["业务 Kernel Resolve"]
 ```
 
-## 核心对象
+PublicPrincipal 不伪造 Actor；UserPrincipal/ApplicationPrincipal 内的 ActorContext 是授权真值。Application 同时携带契约要求的 application、api_key、workspace 身份。Cookie、Bearer Token、Session secret 和 API Key 原文不进入 Kernel、Handler、Receipt 或普通插件。
 
-### Interface Definition
+已解析入口的认证 attempt 在凭证验证前建立关联身份。拒绝记录包含安全的错误分类、阶段/时间和冻结身份，并发布到宿主观察渠道；不能只构造后丢弃。未认证不伪装为 Public 或空 Actor。
 
-定义业务调用语义：
+无法解析 Binding/activation、协议语法错误和认证 bootstrap 属于入口诊断边界，不捏造已解析业务计划。已有委托/WebSocket身份复用遵循原契约，不跳过应有委托裁决；不同消息仍有各自 Invocation identity。
 
-- Interface identity、version 和 owner；
-- typed input、output、stream event 和 target error；
-- Principal Profile、Authorization Operation 和 scope；
-- unary、server stream 或 async ack；
-- timeout、cancel、idempotency 与审计策略；
-- 允许进入的插件 Extension Point。
+### 同一 HTTP carrier 的受限变体
 
-Interface 不拥有 HTTP Header、MCP transport、数据库事务或 Runtime Worker。
+Compact 的 unary 执行可以投影为 SSE；有效工具回调则可能继续原 streaming resume。协议格式不能直接决定业务执行模式。
 
-### Protocol Binding
+需要已认证上下文才能选择变体时，成功认证 attempt 只能在业务 Resolve 前被消费，并保持同一 snapshot、HTTP method/route、完整 authentication activation/adapter/policy、Principal profile 和 input contract。输出或执行模式可按已注册变体不同，但后续必须执行所选完整计划。
 
-Binding 定义同一个 Interface 如何暴露到具体协议：
+未知 Binding、其他入口或认证配置不匹配时拒绝；不重复认证、不重读当前可变 Registry、不回退为丢失 lineage 的 Envelope。认证失败仍使用入口候选计划记录拒绝。进入业务 Resolve 后不再切换 Binding/Plan。
+
+### 两次冻结
 
 ```text
-providers.view
-├─ HTTP Binding
-│  └─ GET /api/console/.../providers
-└─ MCP Binding
-   └─ tools/call providers_view
+Resolve-time：Interface / Binding / Graph / Registry / Plan
+Dispatch-time：Attempt / Handler / Target / Artifact / Runtime / Worker generation
 ```
 
-一次调用必须通过明确的 `binding_id` 解析唯一 Compiled Plan。不能只按 `interface_id` 随意选择第一条 Binding。
+在途调用保留旧快照，不混入新版本策略或实现。已 Dispatch 的 target/generation 不可覆盖；retry 使用新的 Attempt identity 与递增 ordinal。这是身份约束，不表示 Kernel 已实现 durable retry 调度或全历史聚合。
 
-### Principal
+源码：[authentication.rs](https://github.com/taichuy/1flowbase/blob/513ce31a4387cf2b885866ee849b912425629edf/api/crates/interface-runtime/src/authentication.rs)；[公共类型入口](https://github.com/taichuy/1flowbase/blob/513ce31a4387cf2b885866ee849b912425629edf/api/crates/interface-runtime/src/lib.rs)。
 
-Principal 是 Authentication Adapter 建立的可信调用身份：
 
-```text
-PublicPrincipal
-└─ 无凭证，只能调用公开 Interface
+<a id="execution-and-extensions"></a>
 
-UserPrincipal
-├─ ActorContext
-└─ Cookie Session / User API Key / Server Delegation
+## 执行阶段与扩展计划
 
-ApplicationPrincipal
-├─ application_id
-├─ api_key_id
-├─ workspace_id
-└─ authorized ActorContext
-```
-
-Cookie、Bearer Token、Session Secret 和 API Key 原文必须在 Authentication Adapter 终止传播。Handler、Receipt 和普通插件只能接收裁剪后的 Principal 或 `PrincipalSummary`。
-
-### 认证拒绝与入口诊断
-
-Binding 和对应 authentication activation 成功解析后，认证 owner 在认证前建立关联 invocation-attempt identity。认证成功时，后续业务 Invocation 沿用该身份；认证拒绝时，记录安全的阶段、时间、稳定错误分类、冻结 Binding/Interface/Plan/Graph/Registry/activation 身份，并执行适用的已冻结 Completion 观察。
-
-认证未成功，Principal 必须明确为未建立；不能伪造 PublicPrincipal、UserPrincipal 或空 Actor 来补齐 Receipt。原始 credential、Cookie/Header、API Key 和敏感错误原文不进入 Kernel、Receipt 或普通插件。拒绝记录必须实际发布到宿主观察渠道，不能仅构造一个随即丢弃的对象；现有协议错误投影仍由 Adapter 负责。
-
-无法解析 Binding/activation、协议语法错误及认证 bootstrap 使用明确的 ingress diagnostic 和关联信息；它们不冒充已经建立业务身份与执行计划的 Invocation。已认证的委托或 WebSocket 身份可以依既有契约复用，但不得绕过本应执行的委托裁决；不同消息/调用仍有独立 Invocation identity。
-
-### 同一 HTTP 入口的执行变体选择
-
-认证 attempt 与业务 Invocation 共用关联身份，但不能把协议投影方式直接当作业务执行模式。例如 Compact 可以执行 unary 后投影 SSE；同一请求中的有效工具回调仍优先走原来的 streaming resume，失效回调才按既有规则回落到 Compact。
-
-认证 owner 在处理凭证前冻结入口候选 Binding、authentication activation 与 Registry snapshot。若协议既有规则必须读取已认证主体的上下文才能决定执行变体，宿主可在构造业务 Envelope、进入 Kernel Resolved 之前，消费成功的认证 attempt 选择最终变体。选择只能发生在同一冻结 snapshot 中，必须保持同一 HTTP method 和 route template、完整 authentication activation/adapter、authentication policy、Principal profile 与 input contract；未知 Binding、不同入口或不同认证配置均 fail closed。不得以当前可变 Registry 重新解析，不重复认证，不退回无关联的 Principal-only Envelope。
-
-认证失败依入口候选的冻结计划记录拒绝；成功沿用同一 invocation lineage，并由最终 Binding 对应的完整计划执行 Core AuthZ、Admission、扩展和 Handler。选择结束后的业务 Envelope、Resolved Plan 和 Dispatched Target 不可再切换。这里不是插件开放节点，也不授权更换权限策略、吞掉已绑定扩展或修改 API 输入输出。
-
-### Compiled Invocation Plan
-
-Compiled Plan 是发布后的不可变执行说明书，至少冻结：
-
-- Interface Definition 与 Protocol Binding；
-- Principal/AuthN、AuthZ 和 Admission Adapter；
-- ordered Extension Plan；
-- typed Handler；
-- Graph、Registry、Binding 和 Plan fingerprint。
-
-它必须由真实注册项确定性编译，不能只是调用方手写一个 fingerprint 字符串。
-
-## 完整 Invocation Lifecycle
-
-```text
-┌─────────────────────────────────────────────────────────────────────┐
-│                     Interface Invocation Lifecycle                  │
-├─────────────────────────────────────────────────────────────────────┤
-│                                                                     │
-│  ① Received                                                         │
-│     │  接收并解析来源协议                                           │
-│     ▼                                                               │
-│  ② Resolved                                                         │
-│     │  binding_id → Interface → Compiled Plan                       │
-│     ▼                                                               │
-│  ③ PrincipalEstablished                                             │
-│     │  Credential → Public/User/Application Principal               │
-│     ▼                                                               │
-│  ④ Authorized                                                       │
-│     │  判断调用者是否有资格执行 Operation                           │
-│     ▼                                                               │
-│  ⑤ Admitted                                                         │
-│     │  判断额度、状态、容量与目标可用性                              │
-│     ▼                                                               │
-│  ⑥ Prepared                                                         │
-│     │  Before Hook、参数检查、有限输入修改                           │
-│     ▼                                                               │
-│  ⑦ Dispatched                                                       │
-│     │  冻结 Attempt、Handler、Plugin、Runtime、Worker                │
-│     ▼                                                               │
-│  ⑧ Executing                                                        │
-│     │  Application → Domain → Repository / Runtime                  │
-│     ▼                                                               │
-│  ⑨ PostProcessed                                                    │
-│     │  After Hook 观察 typed output                                 │
-│     ▼                                                               │
-│  ⑩ Completed | Rejected | Failed | Cancelled                        │
-│     │  每次 Invocation 恰好一个 Terminal                            │
-│     ▼                                                               │
-│  ⑪ Projected                                                        │
-│        转换为 HTTP / SSE / WebSocket / MCP 结果                     │
-│                                                                     │
-└─────────────────────────────────────────────────────────────────────┘
-```
-
-业务 Kernel 的 `PrincipalEstablished` 阶段确认可信主体及其认证配置；宿主前置认证 attempt 已完成的凭证验证不重复执行。同一 HTTP 入口的受限变体选择必须在业务 `Resolved` 前完成，不能改写已经解析或执行中的业务计划。
-
-## 各阶段职责
-
-| 阶段 | Owner | 主要职责 | 禁止事项 |
-| --- | --- | --- | --- |
-| Received | Protocol Adapter | 协议解析、大小限制、correlation | 不执行业务与权限 |
-| Resolved | Interface Registry | 通过 Binding 冻结 Definition 和 Plan | 不按容器顺序猜测 Binding |
-| PrincipalEstablished | Authentication Adapter | 建立可信 typed Principal | 不向下传播原始凭证 |
-| Authorized | Authorization Port | 判断是否有资格执行 Operation | 不修改业务状态 |
-| Admitted | Admission Port | 判断额度、状态、容量和可用性 | 不冒充业务事务 |
-| Prepared | Before Plan | typed validation、decision、有限 mutation | 未授权插件不得修改输入 |
-| Dispatched | Execution Adapter | 冻结本次 execution attempt 和 target generation | Dispatch 后不得偷偷换版本 |
-| Executing | Application/Domain | 执行业务规则、事务、Repository 或 Runtime 调用 | Kernel 不拥有业务事务 |
-| PostProcessed | After Plan | 观察 typed output | 不改写已提交结果 |
-| Terminal | Kernel | 产生唯一 Completed/Rejected/Failed/Cancelled | 不产生多个终态 |
-| Projected | Protocol Adapter | 投影 HTTP/MCP/Stream 响应 | 不反向改变业务真值 |
-
-## 四种终态
-
-```text
-Terminal
-├─ Completed  业务目标成功完成
-├─ Rejected   执行前因 Binding、Contract、AuthN、AuthZ、Admission 被拒绝
-├─ Failed     已 Dispatch 或 Execute，但目标执行失败
-└─ Cancelled  主动取消或 Deadline 到期
-```
-
-`Completed` 不等于 `Projected`，`Projected` 也不等于客户端已收到或 Outbox subscriber 已确认。业务可能已经成功提交，但 HTTP 序列化或网络发送失败；此时不能把业务状态伪装成未发生。
-
-在适用收尾 Hook 执行前确定主结果；最终 Receipt 汇总终态与收尾证据。认证拒绝的保证起点和未解析入口的诊断边界见“认证拒绝与入口诊断”，不能因 Rejected 分类而捏造已解析的业务计划。
-
-## 有界 Finalization
-
-After、Failure、Completion 是调用结束后的观察与收尾，和业务执行的 cancellation/deadline 分开控制：
-
-- 每次 Invocation 的适用收尾 Hook 共享独立的 **1,000 ms 总预算**，不是每个 Hook 各得 1,000 ms。
-- 业务已经取消或超时，仍允许快速 Completion 在收尾预算内执行；不能因复用已取消的业务控制信号而完全不 poll 收尾。
-- 每个适用观察 Hook 记录 identity、point，以及 `Executed / Failed / TimedOut / NotRun` 和安全原因。预算耗尽后的剩余 Hook 标为 NotRun，不能报告全部成功。
-- After/Failure/Completion 的失败、panic 或超时不覆盖已经确定的业务结果与主终态；Before/Authorization/Admission 的否决仍属于执行前控制语义。
-- 宿主调用/流式生命周期 owner 显式持有并等待收尾；不能丢弃任务句柄后仍宣称监督完成。stream 的事件、终态和 Completion 等待关系明确，未完成的观察不能伪造执行证据。
-- 该时间界限依赖受信 native 异步实现配合调度；不承诺对阻塞线程无限占用的代码强制抢占，也不承诺进程强杀后 Hook 仍执行。需要可靠交付的业务副作用交给真实事务与 Outbox。
-
-## Output、Error 与协议投影
-
-Canonical Interface 必须先形成协议无关的结果，再由 Binding 投影到 HTTP、SSE、WebSocket 或 MCP：
-
-```text
-Canonical Invocation Result
-├─ Unary Output
-├─ Stream Events + exactly-one Terminal
-├─ Target Error
-│  └─ 业务目标在 Interface contract 中声明的 typed error
-└─ Platform Failure
-   ├─ unknown_binding / contract_mismatch
-   ├─ authentication / authorization / admission rejected
-   ├─ deadline_elapsed / cancelled
-   └─ target_unavailable
-
-Protocol Projection
-├─ HTTP status / response body
-├─ SSE event / terminal event
-├─ WebSocket frame
-└─ MCP result / error code
-```
-
-HTTP status、SSE event name 与 MCP error code 不是 canonical error identity。Target Error 和 Platform Failure 必须先稳定分类，再由对应 Binding 投影；敏感 output/error 字段按照 canonical policy 在日志与协议边界统一脱敏。Projection 失败不会反向改写已经形成的 Terminal Receipt 或已提交的业务事实。
-
-## Resolve-time 与 Dispatch-time 冻结
-
-一次 Invocation 有两次不同的时间冻结。
-
-```text
-Resolve-time Pin
-├─ Interface Version
-├─ Binding ID
-├─ Graph / Registry Fingerprint
-└─ Extension Plan Fingerprint
-
-Dispatch-time Pin
-├─ Attempt ID
-├─ Handler / Target
-├─ Plugin / Artifact Version
-├─ Runtime Generation
-└─ Worker Generation
-```
-
-插件或 Runtime 升级后：
-
-- 尚未 Dispatch 的新 Attempt 可以选择已经 Ready 的新 generation；
-- 已经 Dispatch 的 Attempt 继续使用原 generation，直到完成、失败或取消；
-- retry 创建新的 Attempt，不能复用旧 Attempt ID。
-
-这里定义的是身份不变量：retry 必须产生新的 Attempt ID 和递增 ordinal，不得覆盖已 Dispatch 的 Attempt。本页不据此宣称 Kernel 已拥有 durable retry 调度或多 Attempt 历史聚合；Background Workflow / Schedule 的 durable retry/ack 由其调度与持久执行 owner 另行定义、实现和验收，不属于接口生命周期管理自动提供的保证。
-
-## 插件在生命周期中的位置
-
-```text
-Received
-   │
-Resolved             ← interface.definition
-   │
-PrincipalEstablished ← interface.authentication_adapter（可信 Host）
-   │
-Authorized           ← interface.authorization
-   │
-Admitted             ← interface.admission
-   │
-Prepared             ← interface.before
-   │
-Dispatched
-   │
-Executing            ← interface.handler
-   ├─ success ───────→ PostProcessed ← interface.after
-   ├─ failed/rejected→ FailureObserved ← interface.failure
-   └─ cancelled
-             │
-             ▼
-CompletionObserved   ← interface.completion（观察所有预定终态）
-             │
-             ▼
-Terminal Receipt → Projected
-```
-
-上述九个 Extension Point 是接口层已有的扩展坐标；节点存在不等于三类插件都可在该节点任意执行。接口管理负责契约、合法绑定与执行，插件开放负责将真实声明和实现装配进去。
-
-```text
-没有插件配置 / 合法空扩展计划 → 正常执行核心生命周期
-已绑定且适用的执行计划       → 必须按冻结顺序执行或明确记录未执行原因
-声明存在但实现缺失 / 不合法   → 在其装配边界 fail closed，不能静默当作空计划
-```
-
-第二阶段中，每项开放的插件贡献必须按其类别和能力声明：
-
-- plugin identity 与 version；
-- Interface point/phase 与 contract version；
-- scope、permission 和 ordering；
-- mutation、failure 和 delivery semantics；
-- artifact/runtime generation；
-- 允许接收的 typed facts。
-
-这组 point/phase，以及目标 Interface、scope、能力权限和隔离边界，是插件的空间坐标；Graph、version、generation、invocation 和 attempt identity 是插件的时间坐标。
-
-第二阶段分别审计 HostExtension（可信宿主能力）、RuntimeExtension（已注册 runtime slot）和 CapabilityPlugin（用户显式选择的能力）的合法位置与组合。三类插件不等价，也不自动获得同一组权限、凭证事实、Hook 或执行方式。审计从真实 declaration → loader/activation → graph/registry → invocation 取证，并覆盖依赖顺序、冲突、停用、版本切换与在途快照隔离。native HostExtension 的 restart-scoped 管理不因快照测试而变成 Rust 热卸载承诺。
-
-第一阶段的成品验收不以“所有业务接口都配置了真实插件”为前提；第二阶段发现装配缺口时，在插件开放范围内处理，不能反向把空计划视为接口生命周期缺陷。
-
-## Interface Completion 与 Domain Event
-
-两者不能合并：
-
-```text
-Interface Completion
-└─ 本次调用到达什么终态
-
-Domain Event / Outbox
-└─ 哪个领域事实已经在事务中提交，并需要可靠投递
-```
-
-请求失败不代表已提交的领域事实不存在；请求成功也不自动代表所有异步事件已经投递。
-
-```text
-Invocation terminal × Business commit/rollback × Delivery/ack
-Cancelled ≠ RolledBack
-Committed ⇏ Delivered
-Completion ≠ Subscriber acknowledgement
-```
-
-这是三个独立状态维度，不是把一个终态字段扩充成全局业务真值。事务 owner 保证业务变更和所需 Outbox fact 的原子性；Kernel 不查询数据库猜测是否提交。Outbox 的 lease/retry/去重/每订阅者 ack 及 PluginData 的局部幂等另有各自 owner；它们不自动产生全接口幂等或端到端 exactly-once。当前接口管理应证明这些责任没有混淆，完整插件投递与组合机制在对应阶段审计。
-
-## 架构不变量
-
-1. 一个 Binding 唯一解析一个 Compiled Invocation Plan。
-2. Binding protocol 必须与请求来源协议一致，否则 fail closed。
-3. 原始凭证不进入 Handler、Application、Receipt 或普通插件。
-4. Interface Kernel 不持有 Store、Repository、Runtime Host 或业务事务。
-5. 适用且已绑定的 Extension Registration 必须进入对应冻结 Plan 和执行链，或有明确未执行原因；空扩展计划合法，声明/实现不一致不得静默降级为空计划。
-6. Dispatch 后不能覆盖 attempt 的 target 或 generation。
-7. stream event 与 terminal 分离，并且恰好一个 terminal。
-8. Interface Completion 不冒充 Domain Event 或 Outbox delivery truth。
-9. 迁移前后必须保持外部 API、权限、数据、Runtime 和既有插件行为等价；新增开放契约在其所属阶段单独定义。
-10. 收尾预算独立于业务取消/超时；observer 故障不覆盖主结果，不伪造执行证据。
-11. 接口管理成品与三级插件开放成品分别验收；目标规范、源码实现和候选验收结果不能互相替代。
-
-## 模块责任与依赖方向
+### 主路径与分支
 
 ```mermaid
 flowchart TB
-    Router["api-server Router / Protocol Routes"]
-    Boot["api-server ExtensionBootSnapshot<br/>Composition Root"]
-    Runtime["interface-runtime<br/>Definition / Binding / Registry / Kernel / Receipt"]
-    Access["access-control + Authentication Ports"]
-    Adapter["Typed Handler Adapters"]
-    Control["control-plane / Application Services"]
-    Domain["domain"]
-    Repo["control-plane-contracts<br/>Repository Ports"]
-    Storage["storage-durable-postgres"]
-    Orch["orchestration-runtime"]
-    RuntimePort["runtime-core<br/>RuntimeExecutionPort"]
-    Host["runtime-extension-host<br/>InProcess Backend"]
-    Plugin["plugin-framework<br/>Effective Extension Graph"]
-
-    Plugin --> Boot
-    Boot --> Router
-    Boot --> Runtime
-    Router --> Runtime
-    Runtime --> Access
-    Runtime --> Adapter
-    Adapter --> Control
-    Control --> Domain
-    Control --> Repo
-    Storage --> Repo
-    Control --> Orch
-    Orch --> RuntimePort
-    Host --> RuntimePort
+    R["Resolve / PrincipalEstablished"] --> Z["Core Authorization → ordered extension veto"]
+    Z --> A["Core Admission → ordered extension veto"]
+    A --> B["typed Before"]
+    B --> D["Dispatch: 冻结 Attempt / Target"]
+    D --> H["exactly-one typed Handler"]
+    H -->|成功| S["After"]
+    H -->|失败| F["Failure"]
+    Z -->|拒绝| F
+    A -->|拒绝| F
+    B -->|该 typed 契约允许的拒绝或失败| F
+    S --> C["适用 Completion"]
+    F --> C
+    D -->|取消或超时| C
+    C --> T["Terminal Receipt"]
 ```
 
-依赖不变量：
+图示描述 Kernel 可承载的 typed 阶段，不授予每类插件同等控制权：通用受管 Before 仅观察，其失败记为观察结果，不沿该拒绝分支改写主调用；旧 Create adapter 的 Before 可依原契约否决。取消可在其他受控等待阶段发生，按实际到达阶段执行适用收尾。宿主已经完成的凭证认证不在 Kernel 重复执行；Kernel 确认可信主体和认证配置。未解析入口与认证拒绝见[认证边界](#contracts-and-identity)。
 
-- `interface-runtime` 不依赖 Axum、Control Plane 实现、Storage、Plugin Framework 或 Runtime Host；
-- Route/Protocol Adapter 不直接持有 PostgreSQL Store、Host Registry 或 Runtime Host 内部类型；
-- `control-plane` 持有业务状态与事务入口，不解析 Cookie、SSE 或 MCP transport；
-- Orchestration 只持有 `RuntimeExecutionPort`，完整 Runtime Backend 只在 `api-server` Composition Root exactly-one 绑定；
-- `RuntimeExtensionHost` 是 InProcess Runtime 的唯一真值，Remote Backend 只能替换 Composition Root binding；
-- `compile_extension_boot_snapshot` 是 api-server Composition Root/integration helper，不是 Plugin SDK 或跨 crate 通用 Port。
+### 阶段 owner
 
-上级目录：[1flowbase 架构目录](Architecture-CN)。
+| 阶段 | 责任 |
+| --- | --- |
+| Received | 协议解析、大小限制与 correlation |
+| Resolved / PrincipalEstablished | 验证绑定、冻结计划并确认可信主体 |
+| Authorized | 业务 owner 判定调用资格，扩展只能进一步否决 |
+| Admitted | 业务 owner 判定额度、状态、容量等准入条件 |
+| Prepared | 按实际 typed contract 执行 Before；通用受管接口仅观察，旧 Create 可否决但不 patch 输入，其他可信契约不由此自动开放 |
+| Dispatched / Executing | 冻结目标后执行业务，事务仍由业务 owner 持有 |
+| PostProcessed / Completion | 观察主结果与收尾，不改写已提交业务事实 |
+| Terminal / Projected | Kernel 记录终态；适配器另行投影协议 |
+
+Core deny 不可被 extension allow 恢复；拒绝后不运行 Handler。Definition、Decision、Hook、Handler 通过真实注册编译为可执行计划，不能用手写 fingerprint 代替绑定。
+
+### 扩展坐标与开放边界
+
+接口层坐标包括 definition、authentication_adapter、authorization、admission、before、handler、after、failure、completion。节点存在不等于 HostExtension、RuntimeExtension、CapabilityPlugin 都获得同样权限。
+
+```text
+合法空计划             → 正常核心生命周期
+已绑定且适用的计划     → 按冻结顺序执行，或记录明确未执行原因
+声明存在但实现不合法   → 在装配边界拒绝，不能静默降级为空计划
+```
+
+插件的空间坐标是目标 Interface、point/phase、scope、权限和隔离；时间坐标是 version、Graph/Registry、artifact/generation、Invocation/Attempt。每项实际开放贡献需声明 typed contract、ordering、可见事实、mutation/failure/delivery 语义和身份。
+
+接口管理可以用受控 typed registration 验证执行契约。三级插件开放则需真实 declaration → loader/activation → graph/registry → invocation，覆盖依赖、冲突、停用、版本切换和在途隔离。native HostExtension 的 restart-scoped 管理不能被快照测试解释成 Rust 热卸载。
+
+受管接口从 compiled Canonical Interface 的契约与执行计划生成 `1flowbase.interface.{interface_id}.{phase}` 坐标，使用版本化的受管接口协议。Authorization / Admission 可继续或拒绝；Before、After、Failure、Completion 仅观察，不能 patch 输入、改写主结果或恢复错误，核心拒绝不可推翻。旧 Create adapter 保留既有兼容契约与回归，不将它的可否决 Before 推广为新通用契约。
+
+每个实际 Rust contract 显式提供有界 schema 和 encoder；缺任一项均不可开放。输入与成功输出都排除原始 credential、session/token、header bag、native handle、本地路径、无界二进制和原始错误链。动态 JSON 只表达预先定义的安全字段或有限元数据。schema 经标准 JSON Schema engine 校验，受限词汇不接受外部引用；它不代替当前授权和宿主 sealed 身份。发现目录、调用工厂与 Handler 消费同一冻结身份及 schema。流式 Completion 由真实 stream owner 在流终态执行一次，观察失败不能替换业务结果。认证 factory 继续留在可信宿主边界。
+
+### 结构登记与调用传输
+
+宿主在完整目录登记时编译每个接口的完整安全投影 schema，将校验器、contract ID/version 和规范化 schema fingerprint 绑定到冻结快照。目录任何契约无效时整批拒绝；错误报告契约身份、schema 路径、规则与实际预算。发送调用前用这个已编译校验器验证原安全投影，不每次重编译，不减少字段或输出分支。
+
+```text
+登记：完整 schema → 有界校验/编译 → 冻结契约及 handler 绑定
+调用：原安全投影 → 绑定校验器验证 → 精确契约引用 + 数据 → 单次 worker
+```
+
+引用协议的调用不携带 schema。引用包含 `contract_id`、`contract_version`、`schema_fingerprint`，它标识结构而不授予权限。调用继续受精确安装、handler、binding fingerprint、冻结候选和当前权限约束；未知或不匹配引用、过期绑定和非法投影在宿主边界拒绝。SDK 解析引用和数据边界，检查请求/回复关联；无需跨调用常驻缓存，也不隐式下载 schema。
+
+旧 `ManagedProjectionContract.compile()`、完整 schema frame 和 `serve_managed_interface_hook` 的公开能力保留。执行绑定用可选 `interface_protocol` 明确选择新引用协议；字段缺省省略序列化，既有 manifest 的指纹和选择行为保持。显式选择参与原 binding fingerprint；不根据解析失败降级。`runtime.protocol` 仍描述执行运输方式，扩展点 `contract_version` 仍描述贡献契约，二者不承担 wire 协议版本选择。旧 Create、带 schema 的 interface v1 与引用 v2 保持独立分支。
+
+资源分别限制：宿主登记 schema 128 KiB，引用协议单个安全投影 64 KiB、请求 96 KiB、回复 8 KiB；深度、闭合对象、数组、字符串等原结构限制保持。旧 schema 编译入口仍为32 KiB，旧 interface/Create 帧仍为64 KiB，事件沿用原校验入口。这些上限互不推导；结构变大不扩大引用调用帧。完整目录与边界场景的实际准入、编译耗时和可测内存证据由候选绑定的有限探针和集中验收提供，不以常量存在代替通过结论。
+
+### 契约驱动的插件事件
+
+插件在自己的命名空间声明 `contract_id`、精确 `contract_version` 与有限 payload schema，宿主从安装身份、当前逐贡献授权和冻结图验证发布/订阅。通用事件 wire v2 传输 schema 校验后的 payload，不能带入自称的 workspace、publisher 或幂等身份。声明允许什么与当前能否执行分别由 graph 与 authority lease 决定；撤权和旧 lease 必须在写入前拒绝。
+
+事件事务沿用 Outbox 与独立 subscriber claim/ACK/retry。宿主只接受声明并获准的 owned collection typed upsert，receipt 与这些效果在一个事务中提交；重复交付不会重复产生宿主事务效果，不承诺任意外部副作用 exactly-once。历史查询、恢复/退休与清理依据持久 payload、精确安装/制品/handler/binding 身份；不能用当前选中版本重解释旧事件。未知历史保持保守，F01 同版本异归档拒绝保持。早期有限组合背景见[插件组合与事件交付](Plugin-Composition-Architecture-CN)，当前通用范围以 Root #2014 候选证据为准。
+
+### Native 设置页与模板应用
+
+固定页面文件通过 native manifest 的 `settings_pages` 关联 SettingsFeature、路由和模板。纯页面的 `api_routes` 可以为空，不需要虚构 linked handler；它仍有 owner 与页面访问权限。真实自有 API 继续要求实际绑定和独立 operation 授权。页面源由宿主 typed 接口按 boot 注册 `route_id` 解析并校验，前端既不推断插件归属，也不因页面可见获得核心 API 权限。
+
+```text
+已安装制品（可多份）
+  → 正式选择：canonical 插件族 + scope → 唯一 installation
+  → selection_revision 拒绝旧尝试；application_generation 标识一次首次启用/版本切换
+  → 启动验证与装配 → 原子提交模板 + 成功应用记录 → 开放匹配的页面/路由
+```
+
+选择与节点实际运行分开记录。选择 v2 后仍运行 v1 时显示等待重启；不热卸载、不自动回退、不按 semver 或遍历顺序选目标。多个旧候选缺可信选择时明确拒绝该插件，管理员通过同一正式 enable 入口选择精确目标。其他安装、制品和事件历史继续保留。
+
+首次启用/明确版本切换才产生新的模板应用身份，覆盖该插件自有模板，包括用户编辑。普通重启、同版本重新启用不产生新覆盖；不比较新旧内容，不合并或自动保留编辑。模板与成功 marker 同事务提交，并在同一事务重新确认目标及 revision；锁本身不是目标授权。应用提交后进程失败只记录真实加载失败，重试使用已有成功记录，不能再次覆盖后续用户编辑。
+
+每个进程保留不可变装配身份。导航、插件 operation 和模板 source 使用同一版本门禁：旧进程不能读取其他进程已应用的新版本模板并搭配旧后端执行。多节点门禁不承诺跨节点原子切换。编辑及启用/升级入口提示覆盖时机，业务配置、凭据和角色权限不属于模板覆盖范围。
+
+源码与局部规则：[interface-runtime/AGENTS.md](https://github.com/taichuy/1flowbase/blob/513ce31a4387cf2b885866ee849b912425629edf/api/crates/interface-runtime/AGENTS.md)。
+
+
+<a id="finalization-and-delivery"></a>
+
+## 终态、收尾与交付
+
+### 三种状态分别记录
+
+```mermaid
+flowchart LR
+    I["Invocation terminal<br/>调用结果"]
+    B["Business commit / rollback<br/>事务事实"]
+    D["Delivery / ACK<br/>投影、网络、订阅者确认"]
+    I -. "不能推导" .-> B
+    B -. "不能推导" .-> D
+```
+
+Cancelled ≠ RolledBack；Committed 不推出 Delivered；Completion ≠ Subscriber ACK。事务 owner 保证业务变更与所需 Outbox fact 原子性，Kernel 不查数据库猜测提交，协议层不因发送失败把业务改成未发生。
+
+### 主终态与协议投影
+
+| 终态 | 含义 |
+| --- | --- |
+| Completed | 业务目标成功完成 |
+| Rejected | 入口契约、认证、授权或准入拒绝；不伪造尚未建立的计划/身份 |
+| Failed | 执行故障或目标失败，具体分类依 typed contract |
+| Cancelled | 调用取消或 deadline 到期 |
+
+Unary Output、Stream Events、Target Error 与 Platform Failure 先按 canonical contract 分类，再映射到 HTTP status/body、SSE event、WebSocket frame 或 MCP result/error。协议错误壳可不同，不能因此丢失原业务错误语义。
+
+敏感认证信息按安全边界裁剪；Provider stdout/stderr/upstream error 则遵守既定透传契约，不借通用脱敏规则任意改写、截断、翻译或吞掉排障信息。
+
+Completed 不等于 Projected；Projected 也不是客户端收到或 subscriber 已确认的证据。流式事件与唯一 terminal 分开管理。
+
+### 有界观察与收尾
+
+适用 After/Failure/Completion 共用独立的 **1,000 ms 总预算**。业务取消/deadline 不直接取消该预算；快速 Completion 仍有机会执行。观察器故障、panic 或超时不覆盖主结果。
+
+每个适用 Hook 记录 identity、point、Executed/Failed/TimedOut/NotRun 和安全原因。预算耗尽后未运行的 Hook 不能记为成功。超时依赖可信 native 异步代码配合调度，不保证抢占阻塞线程或进程强杀后仍执行；可靠副作用走事务与 Outbox。
+
+### 连接生命周期与业务取消
+
+```text
+连接关闭 / writer失败 / 桥接任务abort
+  → 停止该连接的交付
+  → 保留独立completion owner完成收尾
+
+显式业务取消接口
+  → 请求业务状态转移
+  → 按既有协议投影取消终态
+```
+
+`InterfaceStreamCompletion::complete()` 必须有明确持有并等待的 owner；drop 不代表收尾成功。WebSocket 桥接把 completion 交给独立任务，使传输任务退出不丢掉内核收尾。后台任务存在也不表示结果已送达客户端。
+
+关闭连接不自动调用业务取消；业务取消也不自动保证远端 provider 停止计算。Responses WebSocket 当前不因本说明新增 `response.cancel` 操作，显式取消使用既有 Native API 契约。
+
+Outbox lease/retry/去重/每订阅者 ACK 与 PluginData 局部幂等归各自 owner；调用生命周期不自动提供全接口幂等或端到端 exactly-once。
+
+源码：[finalization.rs](https://github.com/taichuy/1flowbase/blob/513ce31a4387cf2b885866ee849b912425629edf/api/crates/interface-runtime/src/finalization.rs)、[stream.rs](https://github.com/taichuy/1flowbase/blob/513ce31a4387cf2b885866ee849b912425629edf/api/crates/interface-runtime/src/stream.rs)、[turn_bridge.rs](https://github.com/taichuy/1flowbase/blob/513ce31a4387cf2b885866ee849b912425629edf/api/apps/api-server/src/routes/application_public_api/responses_websocket/turn_bridge.rs)。
+
+
+<a id="equivalence-and-evidence"></a>
+
+## 等价性与验收证据
+
+### 等价性比较什么
+
+固定业务意图、身份权限、初始数据和配置，比较重构前后各协议的输入接受/拒绝、返回和实际副作用。比较 HTTP 与 MCP 时分别锁定协议壳，再比较业务语义，不要求包装或随机 ID 一模一样。
+
+| 维度 | 有效证据 |
+| --- | --- |
+| 入口 | 真实 Router/MCP dispatch；实际 mount、Catalog 与 Binding 对应 |
+| 输入与权限 | 正常、缺字段、非法值、未授权及 scope 越权的正反例 |
+| 输出 | 字段、数组顺序、status、完整错误壳和 message、流式事件顺序与终态 |
+| ID | 先逐端核对响应 ID 与本端落盘对象，再规范化跨端随机身份 |
+| 副作用 | 目标写入、完整 grants、审计、非目标行不变；真实 commit/rollback |
+| 生命周期 | frozen snapshot/attempt、取消/超时、observer故障、独立收尾与交付失败 |
+
+两个新入口彼此一致不能单独证明兼容旧版；必须保留旧契约、源码身份或基线 fixture。不要排序字段数组或删除错误细节来掩盖差异。
+
+### 在线时序必须可证明
+
+```text
+受控首delta barrier → 确认running → 断开/取消动作
+                 → 确认连接状态 → 释放barrier → 核对业务与交付结果
+```
+
+固定 sleep 不能证明动作发生在业务终态前。并发需确认服务端连接同时存在、run/nonce隔离及无串话；同provider池原本串行时，不能把上游不重叠判为回归，也不能据连接并发声称性能等价。
+
+错误矩阵要逐行真正请求并检查原始错误、wire terminal和持久结果。重试分别检查失败与后续成功；失败行仍保留已取得的时序、trace和持久证据，取证失败另行标注。
+
+### 证据不能互相冒充
+
+| 已有证据 | 不能直接推出 |
+| --- | --- |
+| Cargo成功退出 | 指定过滤器实际执行了测试 |
+| 声明20行矩阵 | 20行在线测试已运行通过 |
+| 直连mock WebSocket | 真实Gateway WebSocket通过 |
+| service测试通过 | HTTP/MCP协议与认证链通过 |
+| 受控typed plan通过 | 真实插件加载与组合通过 |
+| 本轮专项通过 | 全仓、前端、性能或全输入空间通过 |
+
+每条结果绑定执行SHA、命令/场景、实际计数和artifact。复用证据保留原执行SHA并说明相关源码/fixture/config身份与影响面；不改写成当前重跑。
+
+### 维护与验证入口
+
+实现流程见 [backend-development](https://github.com/taichuy/1flowbase/blob/513ce31a4387cf2b885866ee849b912425629edf/.agents/skills/backend-development/references/interface-lifecycle.md)，验收方法见 [qa-evaluation](https://github.com/taichuy/1flowbase/blob/513ce31a4387cf2b885866ee849b912425629edf/.agents/skills/qa-evaluation/references/backend/interface-lifecycle-gate.md)。本文定义证明边界，不保存不断变化的全绿计数。
+
+已有测试入口包括 [HTTP/MCP成对fixture](https://github.com/taichuy/1flowbase/blob/513ce31a4387cf2b885866ee849b912425629edf/api/apps/api-server/src/_tests/interface_lifecycle_acceptance/create_pair.rs)、[流式收尾fixture](https://github.com/taichuy/1flowbase/blob/513ce31a4387cf2b885866ee849b912425629edf/api/apps/api-server/src/routes/application_public_api/responses_websocket/tests/turn_finalization.rs)、[在线生命周期](https://github.com/taichuy/1flowbase/blob/513ce31a4387cf2b885866ee849b912425629edf/scripts/node/ai-gateway-concurrency/responses-websocket-acceptance/lifecycle.js)和[在线错误矩阵](https://github.com/taichuy/1flowbase/blob/513ce31a4387cf2b885866ee849b912425629edf/scripts/node/ai-gateway-concurrency/responses-websocket-acceptance/error-matrix.js)。这些路径用于定位测试，不表示本次文档整理重新执行了测试。
+
+
+## AI Native 调用轨迹与协议诊断
+
+AI Gateway 的映射协议层将请求接入 AI Native 统一契约；供应商插件负责将 Native 翻译为上游协议及通讯。日志不迁移这一翻译职责。
+
+- 主轨迹在 Native 调用边界记录安全输入快照、标准输出/工具请求、调用结果及供应商扩展信息。工具请求与提交的工具结果不证明工具已执行；真实执行沿工作流执行记录关联。
+- 原始供应商协议是可选诊断证据，不是主轨迹成立的前提。Native 详情不能标成供应商实际报文，未知供应商元信息只保留为扩展，不据此推断插件内部重试或执行成功。
+- `FLOWBASE_PROVIDER_PROTOCOL_CAPTURE=1` 在 API 服务端显式启用原始采集，默认关闭；启用后重启服务生效。宿主仅在具备原始观测 sink 的调用上向插件协商能力，客户端输入不能打开该能力。插件不支持此可选能力时，Native 主轨迹仍可用。
+- 供应商流计时默认仅保留每次 attempt 的精确摘要（事件数、字节总量、事件种类计数、入站时间范围、最大写入延迟），不保留逐事件计时数组。执行前在 API 服务端设置 `FLOWBASE_PROVIDER_STREAM_TIMING_CAPTURE=1` 并重启，才完整保留五字段计时明细；调用开始时固定模式，不截断记录。摘要位于 `metrics.attempts[].provider_stream_timing_summary`，诊断明细位于同级 `provider_stream_timing`；这只改变性能诊断明细，不改变语义、工具、恢复或投递事实。
+- 语义记录与原始协议分别计算采集完整性；一次失败调用可以被完整记录，缺少原始证据不会降低完整的 Native 轨迹。旁路丢失、写失败、取消和超限必须如实表达。
+- 列表只读取摘要；选择步骤获取 `view=semantic` 的 Native 详情或历史投影详情，显式打开协议证据才读取 `view=protocol`。Native 步骤的原始证据按 invocation/attempt 关联，显示调用级范围，不伪造逐步骤网络对应关系。
+- 历史供应商投影保留 `supplier_protocol` 来源；新 Native 记录标明 `ai_native`。不从旧协议反向伪造 Native 历史，不在 GET 路径重建投影。

@@ -37,6 +37,19 @@ Extension Center 的 installed/:installation_id 下提供以下独立操作；PO
 
 每次调用冻结图、绑定、artifact、generation 和执行身份。候选只有在权限与版本仍有效时才能发布；过期候选不能恢复已撤销权限。旧调用继续持有原快照，新调用使用完整发布的新快照，禁止拼接不同版本或查找 latest 作为替代。
 
+
+### 通用接口与旧 Create 示例的区别
+
+本节的 Create 六阶段是既有 adapter 的具体契约，不代表所有受管接口都有相同控制权限：
+
+| 阶段 | 通用受管接口（schema frame v1 / reference v2） | 旧 Create adapter |
+| --- | --- | --- |
+| Authorization / Admission | 可继续或否决，不能推翻核心拒绝 | 保留原来的继续或否决 |
+| Before | 仅观察，不 patch 输入、不否决主调用 | 只读且可按原契约否决，不 patch 输入 |
+| After / Failure / Completion | 仅观察，失败不能覆盖主结果 | 保持观察语义，不改写主结果 |
+
+通用协议由 Host 校验阶段与 outcome 的对应关系；插件不能通过返回 Deny 获得未开放的 Before 控制权。Kernel 的 typed Hook 能力与对普通受管插件开放的 wire 能力分别判断。详见[请求生命周期](Request-Architecture-and-Invocation-Lifecycle-CN#执行阶段与扩展计划)。
+
 ## A → B/C 与两种事务
 
 A 的原 manifest 在同一安装下绑定两个 Create.before 贡献和一个声明式 owned collection。事件变体订阅 `model_definition.committed@v1`，其 `publish` handler 发布 `acme.composition-a.processed@1`。B/C 分别以自己的 `apply_processed` handler 消费并写入各自 `processed_models`。安装验收先由真实 managed schema owner 应用表结构，再启用 B/C；插件作者不获得任意 SQL 入口。
