@@ -15,6 +15,7 @@ Agent client -> one virtual model endpoint -> workflow -> trace / tokens / cost 
 | Goal | Read this first |
 | --- | --- |
 | Connect ChatGPT to MCP using an API key | [English guide](ChatGPT-MCP-API-Key-Authorization) / [中文指南](ChatGPT-MCP-API-Key-Authorization-CN) |
+| Sync local Codex / Claude Code logs to 1flowbase | [Agent Logs 本地日志采集教程（中文）](Agent-Logs-Local-Agents-CN) |
 | Install or upgrade 1flowbase | [Repository quickstart](https://github.com/taichuy/1flowbase#installation-or-upgrade) |
 | Reset a Docker production root identity without changing its UID | [保留 UID 重置 root 账号、邮箱和密码](Docker-Production-Root-Identity-Reset-CN) |
 | Make a text coding model understand screenshots | [让 GLM-5.2 在 Claude Code 里看图](Make-GLM-5.2-See-Images-in-Claude-Code-with-1flowbase-CN) / [English](Make-GLM-5.2-See-Images-in-Claude-Code-with-1flowbase) |

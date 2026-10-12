@@ -15,6 +15,8 @@
 
 ## Use Cases
 
+- [Agent Logs：同步 Codex、Claude Code 本地日志（中文）](Agent-Logs-Local-Agents-CN)
+
 - ChatGPT MCP: [EN](ChatGPT-MCP-API-Key-Authorization) / [中文](ChatGPT-MCP-API-Key-Authorization-CN)
 
 - GLM vision: [中文](Make-GLM-5.2-See-Images-in-Claude-Code-with-1flowbase-CN) / [EN](Make-GLM-5.2-See-Images-in-Claude-Code-with-1flowbase)
