@@ -2,6 +2,8 @@
 
 适用于 **1flowbase v0.5.6** 的 Agent Logs 功能。采集 CLI 独立发布，本文以平台目录实际提供的安装命令和对应版本文档为准。
 
+本文配图来自本机 `3100` 的实际页面（2026-10-13）。日志查看示例使用合成测试记录；安装截图未填写 API Key。界面和版本以你的部署为准。
+
 你可以继续使用现有的 Codex、Claude Code 模型配置，在运行它们的电脑上安装采集器，将会话、用户输入、回答、工具调用和来源提供的 Token 同步到 1flowbase。日志采集不要求把模型请求切换到 1flowbase 网关。
 
 ```text
@@ -29,6 +31,10 @@
 3. 打开该应用，确认「日志接收」为「接收中」。新建日志应用默认启用接收，无需编排或发布工作流。
 4. 打开应用的「采集 CLI」页面。
 
+![新建应用：类型选择 Agent Logs，填写日志应用名称](https://raw.githubusercontent.com/wiki/taichuy/1flowbase/assets/agent-logs/01-create.png)
+
+*图 1：选择 Agent Logs 类型后，只需填写应用信息，无需编排工作流。*
+
 「API」页面可管理当前应用的 Key 和查看日志接收接口。**日志应用 Key 用于上传日志**，模型调用的网关 Key 属于另一用途。
 
 ## 3. 先安装到平台，再安装到本机
@@ -40,6 +46,20 @@
 3. 在「准备 API Key」中粘贴当前应用的 Key，也可以点击「快速生成 Key」。不填写时，本机安装器会提示输入。
 4. 选择 **Shell（Linux / macOS）** 或 **PowerShell（Windows）**，点击「复制命令」。
 5. 在**运行 Agent 的电脑**上，用运行 Agent 的用户执行复制的完整命令，按终端提示完成安装。
+
+![采集 CLI 目录：Claude Code 安装到平台，Codex 下载采集 CLI](https://raw.githubusercontent.com/wiki/taichuy/1flowbase/assets/agent-logs/02-catalog.png)
+
+*图 2：Claude Code 尚未安装到平台；Codex 已留存采集包，显示「下载采集 CLI」与「更新平台采集包」。先完成平台安装，再进入客户端安装详情。*
+
+![Codex 安装详情：准备 API Key，复制 macOS 或 Linux Shell 命令](https://raw.githubusercontent.com/wiki/taichuy/1flowbase/assets/agent-logs/03-codex-shell.png)
+
+*图 3：macOS / Linux 安装入口。可以填写 Key，也可以留空，让安装器在终端提示输入。*
+
+![Codex 安装详情：切换 Windows PowerShell 并复制安装命令](https://raw.githubusercontent.com/wiki/taichuy/1flowbase/assets/agent-logs/04-codex-windows.png)
+
+*图 4：Windows 用户切换到 PowerShell，再点击「复制命令」。*
+
+**截图中的 `127.0.0.1:3100`、应用 ID 和 `0.2.2` 是本机已有包示例，不能照抄图片中的命令。**目录显示的版本可能高于已安装版本；请先点「更新平台采集包」，再使用自己应用详情生成的命令。本文 Codex 原生 Hook 流程要求采集 CLI **0.3.0 或更新版本**。
 
 「平台已安装」只说明下载包留存在 1flowbase，不代表本机 CLI 已安装或客户端在线。安装器、二进制和校验文件均从当前平台的版本固定地址下载；不需要用户电脑直接访问 GitHub。缺少平台包时应先完成平台安装。
 
@@ -121,6 +141,20 @@ $collectorDir = Join-Path $env:LOCALAPPDATA '1flowbase\collectors\claude-code\YO
 - **对话**：查看用户输入与来源明确声明的最终回答；子 Agent 的过程在轨迹中查看。
 - **客户端轨迹**：查看上下文、工具调用和结果、推理、原始事件及子 Agent。长轨迹按视口加载。
 - **费用**：按模型 ID 匹配价格规则得到估算，不扣余额；来源缺少用量时不会补造。调整价格不自动重写历史费用。
+
+![日志页面：按标题筛选 Codex 合成测试记录](https://raw.githubusercontent.com/wiki/taichuy/1flowbase/assets/agent-logs/05-logs.png)
+
+*图 5：使用标题搜索定位一轮记录，核对来源、模型、推理强度和状态。本例是 `codex-041-turn-7` 合成测试记录，未提供用量，界面显示 `-`，不会编造 Token。*
+
+点击表格右侧的「查看运行详情」（窄屏表格可能需要横向滚动），打开对话窗口：
+
+![运行详情：查看合成测试记录的用户输入与回答](https://raw.githubusercontent.com/wiki/taichuy/1flowbase/assets/agent-logs/06-conversation.png)
+
+*图 6：运行详情中的对话示例。`HUMAN_*` / `CLASSIFICATION_OK_*` 是测试文本。每条回答下方的轨迹图标可打开「总轨迹」，查看上下文、工具与来源事件。*
+
+![总轨迹：按时间和分类查看 Codex 合成测试会话的来源事件](https://raw.githubusercontent.com/wiki/taichuy/1flowbase/assets/agent-logs/07-trajectory.png)
+
+*图 7：总轨迹窗口提供时间分布、事件分类、主 / 子 Agent 筛选和会话检索；这里展示的内容全部来自合成测试会话。*
 
 日志接收可以在应用管理或 API 页面停用。停用后已有日志与 Key 保留，新的上传被拒绝；重新启用后，下次 Hook 或手动 `flush` 补传。
 
