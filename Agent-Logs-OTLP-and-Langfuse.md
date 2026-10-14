@@ -54,6 +54,8 @@ Trace identity follows the source/session pair. Tasks and events become the span
 
 Remote import reads observation data for the requested Trace IDs from Langfuse's public observations-v2 API, including all observation pages. It can use the legacy observations API only after an explicit capability-not-found (404) response. It does not require a separate traces API to supply the data. Authentication, network and server failures should be resolved rather than interpreted as a legacy API signal.
 
+The v2 request uses `expandMetadata=1flowbase_agent_log` to retrieve the complete self-export metadata instead of its default truncated representation. Malformed responses or embedded source-event envelopes are rejected, rather than silently treated as successful recovery.
+
 ## Send OpenLIT SDK traces directly
 
 The receiver is **HTTP Trace only**: JSON or protobuf, optionally gzip, at `POST /api/logs/otlp/v1/traces`. This integration does not provide gRPC, Metrics or Logs receivers. Use an application API key as `Authorization: Bearer <APPLICATION_KEY>`.
@@ -113,6 +115,30 @@ All four console endpoints below use `POST /api/console/applications/{id}/logs/`
 `ApiSuccess` wraps the receipt as `{"data": {...}, "meta": null}`. The empty `resourceSpans` above illustrates the request shape; use a real trace payload to import events. Public SDK ingestion uses the standard OTLP trace response, not this console receipt envelope.
 
 The existing `/api/logs/v1/events` native ingress, collector protocols and native archive behavior remain separate.
+
+### Reception and partial import
+
+Disabling **Log reception** blocks new console imports and SDK ingestion. Historical records remain available for export.
+
+Console import gathers and maps all source data, then prevalidates every source batch before persisting. Each source batch is atomic; the complete multi-source import is not one transaction. If a later batch fails after earlier records have committed, the server returns HTTP **409** with `code: "agent_logs_partial_import"`. Earlier commits remain. The error body is unwrapped and includes `status`, `code`, `message`, and `details`:
+
+```json
+{
+  "status": 409,
+  "code": "agent_logs_partial_import",
+  "message": "Earlier source batches persisted. Retry unchanged source facts to finish the import safely.",
+  "details": {
+    "accepted_events": 2,
+    "duplicate_events": 1,
+    "committed_records": 1
+  }
+}
+```
+
+These example counts report committed progress; `committed_records` is a record count, not an ID array. Retry unchanged source facts to finish safely: already committed identities deduplicate rather than being counted as new usage. A failure before any records commit returns the underlying error.
+
+Public SDK OTLP ingestion follows the OTLP specification's `partial_success` response semantics. It remains separate from this console HTTP 409 error and its receipt details.
+
 
 ## What survives an exchange
 

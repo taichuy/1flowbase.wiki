@@ -54,6 +54,8 @@ Trace 身份对应 source/session 组合；task 和 event 映射为该 Trace 内
 
 远程导入通过 Langfuse public observations-v2 API 读取指定 Trace ID 的 observation 数据，包含全部 observation 分页。只有明确的能力不存在响应（404）才使用 legacy observations API，不要求另一个 traces API 提供数据。认证、网络或服务端错误需直接处理，不能解释为旧版 API 信号。
 
+v2 请求使用 `expandMetadata=1flowbase_agent_log` 获取完整的自身导出 metadata，避免默认截断表达。响应或嵌入的 source-event envelope 格式错误时拒绝导入，不会静默当作恢复成功。
+
 ## 使用 OpenLIT SDK 直接上报 Trace
 
 接收端只支持 **HTTP Trace**：`POST /api/logs/otlp/v1/traces`，JSON 或 protobuf，可使用 gzip。本轮不提供 gRPC、Metrics 或 Logs receiver。使用应用 API Key：`Authorization: Bearer <APPLICATION_KEY>`。
@@ -113,6 +115,30 @@ OpenLIT CLI 可同时发送 Metrics 和 Trace。其他信号应分别配置到�
 `ApiSuccess` 将回执包在 `{"data": {...}, "meta": null}` 中。空的 `resourceSpans` 仅说明请求形状，导入事件需使用真实 Trace 数据。公开 SDK 上报返回标准 OTLP Trace 响应，不使用 Console 回执 envelope。
 
 既有 `/api/logs/v1/events` 原生上报、collector 协议和原生归档行为保持独立。
+
+### 接收开关与部分导入
+
+停用「日志接收」会阻止新的 Console 导入和 SDK 上报；已有历史记录仍可导出。
+
+Console 导入先收集、映射全部来源数据，再预校验所有 source batch，然后开始持久化。每个 source batch 原子提交，但整个多来源导入不是单一事务。后续批次失败且此前已有记录提交时，服务端返回 HTTP **409**，`code` 为 `agent_logs_partial_import`。此前提交保留。错误响应不包在 `ApiSuccess` 中，包含 `status`、`code`、`message`、`details`：
+
+```json
+{
+  "status": 409,
+  "code": "agent_logs_partial_import",
+  "message": "Earlier source batches persisted. Retry unchanged source facts to finish the import safely.",
+  "details": {
+    "accepted_events": 2,
+    "duplicate_events": 1,
+    "committed_records": 1
+  }
+}
+```
+
+示例数字表示已提交进度；`committed_records` 是记录数，不是 ID 数组。用未改变的来源事实重试可安全补完，已提交身份会去重，不重复计入新用量。尚无记录提交时的失败返回原始错误。
+
+公开 SDK OTLP 上报遵循 OTLP 规范的 `partial_success` 响应语义，与 Console 的 HTTP 409 错误及其回执详情分开。
+
 
 ## 交换能保留什么
 
