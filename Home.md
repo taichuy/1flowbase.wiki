@@ -16,6 +16,7 @@ Agent client -> one virtual model endpoint -> workflow -> trace / tokens / cost 
 | --- | --- |
 | Connect ChatGPT to MCP using an API key | [English guide](ChatGPT-MCP-API-Key-Authorization) / [中文指南](ChatGPT-MCP-API-Key-Authorization-CN) |
 | Sync local Codex / Claude Code logs to 1flowbase | [Agent Logs 本地日志采集教程（中文）](Agent-Logs-Local-Agents-CN) |
+| Exchange Agent Logs with Langfuse or send OpenLIT traces | [English guide](Agent-Logs-OTLP-and-Langfuse) / [中文教程](Agent-Logs-OTLP-and-Langfuse-CN) |
 | Deploy from Aliyun mirrors in mainland China | [中文教程](Docker-Aliyun-Deployment-CN) / [English guide](Docker-Aliyun-Deployment) |
 | Install or upgrade 1flowbase | [Repository quickstart](https://github.com/taichuy/1flowbase#installation-or-upgrade) |
 | Reset a Docker production root identity without changing its UID | [保留 UID 重置 root 账号、邮箱和密码](Docker-Production-Root-Identity-Reset-CN) |
