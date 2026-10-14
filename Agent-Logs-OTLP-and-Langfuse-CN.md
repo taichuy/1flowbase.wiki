@@ -159,7 +159,7 @@ source / session / task / event / usage / raw + 持久化
 
 通用来源恢复留在共享 collector SDK，不复制到每个插件。现有原生 collector 无需为交换功能升级，collector 插件保持不变。
 
-后端协议层新增显式声明 `opentelemetry-proto` **0.33.1**，用于生成的 Trace 消息及官方 serde 表达；`prost` **0.14.1**，用于 protobuf 编解码；`tonic-types` **0.14.1**，用于官方 `google.rpc.Status` 错误表达。提供默认 features 的协议依赖关闭默认 features，不初始化 gRPC server、transport 或 telemetry provider。OpenTelemetry API / SDK 可能作为协议包的间接依赖出现，但不因此初始化 instrumentation runtime。OpenLIT **1.15.0** 只用于临时互通测试工具，不是 1flowbase 产品依赖；上面的 SDK 示例配置的是独立客户端应用。
+后端协议层新增显式声明 `opentelemetry-proto` **0.33.1**，用于生成的 Trace 消息及官方 serde 表达；`prost` **0.14.1**，用于 protobuf 编解码；`tonic-types` **0.14.1**，用于官方 `google.rpc.Status` 错误表达。提供默认 features 的协议依赖关闭默认 features，不初始化 gRPC server、transport 或 telemetry provider。lockfile 同时新增协议包的间接依赖 `opentelemetry` 与 `opentelemetry_sdk` **0.33.1**，但不初始化 instrumentation runtime。OpenLIT **1.15.0** 只用于临时互通测试工具，不是 1flowbase 产品依赖；上面的 SDK 示例配置的是独立客户端应用。
 
 ## 可选的网络中心路由
 
