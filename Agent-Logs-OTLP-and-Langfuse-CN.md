@@ -1,74 +1,93 @@
-# 使用 OTLP 与 Langfuse 交换 Agent Logs
+# 使用 OTLP 与 Langfuse 交换应用日志
 
 [English](Agent-Logs-OTLP-and-Langfuse)
 
+Langfuse 通过公开官方运行时插件提供，源码在 [@taichuy/langfuse](https://github.com/taichuy/1flowbase-official-plugins/tree/main/runtime-extensions/%40taichuy/langfuse)。它支持把 **Agent Flow 原生聊天日志**和 **Agent Logs 采集日志**发送到 Langfuse，也支持将 Langfuse Trace 导入明确选择的 **Agent Logs** 应用。
 
-可以将多条日志导出为 OTLP JSON，在兼容系统间交换；也可以把多条日志发送到 Langfuse 项目，或把多个 Langfuse Trace 导入指定 1flowbase 应用。现有原生采集器的安装、事件上传和恢复行为保持独立。
+底座负责来源适配、会话/任务/事件事实、标准 OTLP 和调用权限；插件负责 Langfuse API、转换、分页、连接设置。两种日志使用统一交换语义，保留各自存储职责。导入生成历史事实，不创建可执行的 Agent Flow run。
 
-## 准备应用与凭据
+## 1. 安装插件并配置服务地址
 
-创建 **Agent Logs** 应用；需要 SDK 上报时，创建该应用的 API Key，并启用「日志接收」。Console 交换需要登录正确工作区，并拥有对应操作权限。应用 Key 授权 Trace 上报，不授权 Console 交换。
+1. 获取公开官方 **Langfuse** 运行时 `.1flowbasepkg` 包，在扩展中心通过上传包完成安装并激活，授予操作所需贡献权限及用户操作权限。宿主需要支持配套的 `ApplicationLogsV1`、`HttpEgressV1` 回调；升级时先部署配套宿主。本轮验证的是 CI 包上传安装；正式目录发布另行处理，不能据此认为插件已上架。
+2. 打开 **设置 → Langfuse**（`/settings/langfuse`）。页面支持中文和英文切换。
+3. 填写 Langfuse 部署根地址，以及目标项目的 **Public key**、**Secret key**。地址可以是 Langfuse Cloud 或自托管地址，支持路径前缀；不要填写 Trace 页面、OTLP endpoint 或包含密钥的 URL。
+4. 点击 **保存**、**重新加载**，核对保存后的地址，再点击 **测试连接**。连接测试访问实际项目 API。
 
-Langfuse 需要项目的 **Public Key**、**Secret Key** 和部署根地址，例如 `https://YOUR_LANGFUSE_HOST`。填写部署地址，不填写 Trace 页面或 `/api/public/otel/v1/traces`。1flowbase 服务端必须能访问该部署。交换窗口只在当前内存中保留凭据，关闭后清空；Secret Key 遮罩显示。
+![保存并重载 Langfuse 连接](https://raw.githubusercontent.com/wiki/taichuy/1flowbase/assets/langfuse-plugin/desktop-01-saved-connection.png)
 
-日志可能包含提示词、代码和工具输出，请选择实际需要共享的记录与目标。
+地址保存在插件自有配置中，密钥由宿主凭据服务管理。读取配置只返回地址与凭据是否已配置，不返回密钥。两个密钥框都留空会保留现有凭据；替换时成对提供。1flowbase 服务端需要能够访问 Langfuse，出站路由由宿主网络中心的受管插件消费者管理。
 
-## 选择完整会话，导出 OTLP JSON
+## 2. 将 1flowbase 聊天记录导出到 Langfuse
 
-1. 进入应用的「日志」页面，勾选需要交换的会话。每条会话可以包含多个任务或聊天轮次；导出包含所选会话的全部 imported 来源任务事实。
-2. 点击「日志交换」，选择「导出 OTLP JSON」，再点击「执行交换」。
-3. 保存下载的 JSON 文件。它是标准 OTLP Trace 数据，不是平台备份或原生采集器归档。
+1. 在 **导出应用日志**选择来源应用：支持 Agent Flow 和 Agent Logs。
+2. 填写记录开始时间范围，使用含时区的 RFC3339，例如 `2026-10-01T00:00:00+08:00` 到 `2026-10-16T00:00:00+08:00`。下界包含，上界不包含；范围选择记录，不截取记录内部事件。
+3. 点击 **导出完整记录**。插件遍历全部选择页，逐条读取完整事实并发送到 Langfuse。
+4. 核对实际回执 `exported_records`、`exported_spans`、`trace_ids`，到同一 Langfuse 项目按 Trace ID 检查输入、输出、Span 及 metadata。
 
-在全局日志页面，跨应用选择会按应用分别导出。导入没有隐含的跨应用目标，必须明确选择目标应用。
+![导出 Agent Logs 采集日志](https://raw.githubusercontent.com/wiki/taichuy/1flowbase/assets/langfuse-plugin/desktop-02-export-agent_logs.png)
 
-![选择多条日志并打开日志交换](https://raw.githubusercontent.com/wiki/taichuy/1flowbase/assets/agent-logs-otlp/01-record-selection.png)
+![导出 Agent Flow 原生聊天日志](https://raw.githubusercontent.com/wiki/taichuy/1flowbase/assets/langfuse-plugin/desktop-02-export-agent_flow.png)
 
-文件导入时，在「日志交换」选择「导入 OTLP JSON」，选择内容为 OTLP JSON 对象的文件，然后执行。核对服务端回执：`accepted_events`、`duplicate_events` 是事件数，`record_ids` 是生成的日志记录 ID。事件数不等于对话数。
+![Langfuse 中的实际 Trace](https://raw.githubusercontent.com/wiki/taichuy/1flowbase/assets/langfuse-plugin/desktop-03-langfuse-traces.png)
 
-## 导出多条记录到 Langfuse
+记录数、会话数、Trace 数和事件/Span 数不是同一单位。同一个来源会话可以包含多个任务。原生导出读取完整归档、规范消息及实际关联调用，不用页面摘要代替正文；不根据文本或缺失时间猜测成功与任务结束。
 
-1. 勾选记录，打开「日志交换」，选择「导出到 Langfuse」。
-2. 填写目标项目的「Langfuse 地址」、Public Key 和 Secret Key。
-3. 执行后核对 `exported_records`、`exported_spans`、`trace_ids`。`exported_records` 是解析后的任务记录数，不是页面勾选的会话行数；一条会话可以导出多个任务。
-4. 在 Langfuse 打开同一项目，根据回执中的 Trace ID 定位，逐项查看输入、输出、Span 和 metadata 是否与源记录对应。
+## 3. 将 Langfuse 日志导入指定 Agent Logs 应用
 
-![填写多记录 Langfuse 导出配置](https://raw.githubusercontent.com/wiki/taichuy/1flowbase/assets/agent-logs-otlp/02-langfuse-export.png)
+1. 在 **导入到 AgentLogs**选择目标 Agent Logs 应用，并确保该应用已启用日志接收。
+2. 输入多个 Trace ID（逗号、空白或换行分隔），或启用 **按日期选择 Trace**并填写含时区的日期范围。
+3. 点击 **导入完整 Trace**。每个 Trace 的 observation 分页完整读取后再转换、导入。日期选择按 Trace 开始时间，采用下界包含、上界不包含的范围；选中后导入整条 Trace。Langfuse v4 `events_only` 部署使用受支持的 observations v2 接口。
+4. 查看 `accepted_events`、`duplicate_events`、`record_ids`，进入目标应用日志检查对话和原始轨迹。重复导入相同来源事实会去重；相同身份、不同内容会报冲突。
 
-![在目标 Langfuse 项目定位导出的 Trace](https://raw.githubusercontent.com/wiki/taichuy/1flowbase/assets/agent-logs-otlp/03-langfuse-traces.png)
+![指定应用导入并查看实际回执](https://raw.githubusercontent.com/wiki/taichuy/1flowbase/assets/langfuse-plugin/desktop-04-import-receipt.png)
 
-服务端使用 Public Key 和 Secret Key 组成 HTTP Basic 认证，向 Langfuse 的 `/api/public/otel/v1/traces` 发送 OTLP Trace。这些是 Langfuse 项目凭据，不是 1flowbase 应用 Key。
+![按日期导入完整 Trace](https://raw.githubusercontent.com/wiki/taichuy/1flowbase/assets/langfuse-plugin/desktop-04-date-import-receipt.png)
 
-Trace 身份对应 source/session 组合；task 和 event 映射为该 Trace 内的 Span 层级。因此同一 session 的多条任务记录可以共享 Trace ID。不能将 `exported_records` 与会话行数或 `trace_ids` 数量等同。教程演示数据包含两个会话、三个任务、21 个事件，对应三个任务记录、两个 Trace、21 个 Span。
+![目标应用中的导入对话](https://raw.githubusercontent.com/wiki/taichuy/1flowbase/assets/langfuse-plugin/desktop-05-imported-logs.png)
 
-## 从 Langfuse 导入多个 Trace
+宿主每次按真实调用者重新验证应用权限、工作区、操作授权和接收状态。插件在系统作用域激活不代表用户能读取其他工作区。应用 API Key 用于采集上报；插件设置使用登录 session、CSRF 和独立操作授权。
 
-1. 进入目标应用「日志」页面；在全局日志页面时明确选择导入目标应用。
-2. 在「日志交换」选择「从 Langfuse 导入」，填写部署地址和项目凭据。
-3. 粘贴多个 Trace ID，用逗号或换行分隔，执行交换。
-4. 核对 `accepted_events`、`duplicate_events`、`record_ids`，打开对应记录查看导入的对话与轨迹。同一身份且内容不变的重传计为重复；同一身份下内容冲突会报错。
+## 完整性、失败与重试
 
-![指定目标并填写多个 Langfuse Trace ID](https://raw.githubusercontent.com/wiki/taichuy/1flowbase/assets/agent-logs-otlp/04-langfuse-import.png)
+自身导出将中立 OTLP 属性 `1flowbase.agent_log.source_fact` 转成 Langfuse metadata 的 `1flowbase_agent_log` 字符串，保留带版本的 base64 原始事件；导入时恢复。它保留来源身份、顺序、正文、工具、用量、关系及嵌套 raw。缺失或冲突事实明确暴露；损坏、有歧义的自身 capsule 不会静默按恢复成功处理。外部 Trace 只转换实际存在的标准消息、工具、用量及关系，不根据 `endTime` 推断任务成功。
 
-![查看导入记录的对话](https://raw.githubusercontent.com/wiki/taichuy/1flowbase/assets/agent-logs-otlp/05-imported-conversation.png)
+多来源导入按来源批次原子提交，整体操作可能部分完成。失败时查看错误码、已确认进度和当前步骤详情；未返回的记录 ID 不会伪造。使用未改变的来源事实重试，已提交事件会去重。远端导出有拒绝或警告时也不能视为完整成功。部分 Langfuse 部署通过队列异步处理；导出回执确认接收，实际入库结果应在 Langfuse 中核对。
 
-远程导入通过 Langfuse public observations-v2 API 读取指定 Trace ID 的 observation 数据，包含全部 observation 分页。只有明确的能力不存在响应（404）才使用 legacy observations API，不要求另一个 traces API 提供数据。认证、网络或服务端错误需直接处理，不能解释为旧版 API 信号。
+插件不设置业务条数或正文大小上限。操作受宿主已有 deadline、取消和传输安全预算约束；超过预算明确失败，不静默截断。可以缩小日期范围后重试。
 
-v2 请求使用 `expandMetadata=1flowbase_agent_log` 获取完整的自身导出 metadata，避免默认截断表达。响应或嵌入的 source-event envelope 格式错误时拒绝导入，不会静默当作恢复成功。
+## 标准 OTLP 与原生归档
+
+应用日志页保留 **日志交换 → 导出/导入 OTLP JSON**；原生 ZIP 归档独立保留。标准 OTLP 导出既支持原生来源，也支持采集来源；导入目标为 Agent Logs。
+
+| 接口 | 输入与结果 |
+| --- | --- |
+| `POST /api/console/applications/{id}/logs/otlp/export` | 非空 `record_ids` 或 `log_conversation_ids` 二选一；返回标准 OTLP JSON 对象 |
+| `POST /api/console/applications/{id}/logs/otlp/import` | `{ "otlp": { "resourceSpans": [...] } }`；回执含接收数、重复数和记录 ID |
+
+插件 API 前缀为 `/api/console/managed-services/langfuse`：`GET/PUT /config`、`POST /test`、`GET /applications`、`POST /records/query`、`POST /export`、`POST /import`。插件业务结果位于 `data`，应核对 `success`；失败含 `error.code`、可选 `error.status`、`error.details`。仅 HTTP 2xx 不代表交换完整成功。
+
+旧内置 `/logs/langfuse/export`、`/logs/langfuse/import` 已由插件设置页和上述插件接口替代。调用方须迁移到插件 API，不再随每次交换提交远端凭据。标准 OTLP Console 接口仍采用既有 HTTP 错误语义，包括部分导入的 `409 agent_logs_partial_import`；公开 SDK 接收端采用标准 OTLP acknowledgement。
 
 <details>
-<summary>移动端截图</summary>
+<summary>移动端实测</summary>
 
-![移动端选择会话](https://raw.githubusercontent.com/wiki/taichuy/1flowbase/assets/agent-logs-otlp/mobile-01-record-selection.png)
+![移动端连接配置](https://raw.githubusercontent.com/wiki/taichuy/1flowbase/assets/langfuse-plugin/mobile-01-saved-connection.png)
 
-![移动端导出到 Langfuse](https://raw.githubusercontent.com/wiki/taichuy/1flowbase/assets/agent-logs-otlp/mobile-02-langfuse-export.png)
+![移动端原生日志导出](https://raw.githubusercontent.com/wiki/taichuy/1flowbase/assets/langfuse-plugin/mobile-02-export-agent_flow.png)
 
-![移动端 Langfuse Trace 页面](https://raw.githubusercontent.com/wiki/taichuy/1flowbase/assets/agent-logs-otlp/mobile-03-langfuse-traces.png)
+![移动端导入回执](https://raw.githubusercontent.com/wiki/taichuy/1flowbase/assets/langfuse-plugin/mobile-04-import-receipt.png)
 
-![移动端导入 Trace](https://raw.githubusercontent.com/wiki/taichuy/1flowbase/assets/agent-logs-otlp/mobile-04-langfuse-import.png)
-
-![移动端查看导入会话](https://raw.githubusercontent.com/wiki/taichuy/1flowbase/assets/agent-logs-otlp/mobile-05-imported-conversation.png)
+![移动端导入对话](https://raw.githubusercontent.com/wiki/taichuy/1flowbase/assets/langfuse-plugin/mobile-05-imported-logs.png)
 
 </details>
+
+## 已验证版本与安装包
+
+2026-10-15 在 Langfuse **v4.44.0 OSS** 完成插件 **0.1.2** 的实际桌面与移动浏览器验收：[插件 CI / 安装包产物](https://github.com/taichuy/1flowbase-official-plugins/actions/runs/38701528184)、[配套宿主 CI](https://github.com/taichuy/1flowbase/actions/runs/38701529354)。从插件 CI 的 artifact 获取 `.1flowbasepkg`，在扩展中心上传；该验收包未签名，上传时按页面提示核对并确认已知风险。
+
+宿主候选 `a72190c9b` 与插件源码 `463a78c0` 配对。实际导出覆盖采集日志 21 个事件（3 个任务、2 个会话）和原生日志 5 个事件，Langfuse 完整回读共 26 个唯一事实；指定目标首次导入接收 26 个事件，重复导入接收 0 / 重复 26，日期选择导入 2 条 Trace、接收 0 / 重复 21。完整原始事件相等、稳定身份与历史导入无可执行 run 均通过。宿主完成 106 次测试执行（24 个非空选择），插件 22 项测试通过。
+
+包 SHA-256：`6468494d77b96c59bea5ca46739c4da85971ffb1ac52dc8d2834f14bdd28de12`。本轮仅在独立候选端口验收，未重启现有 7600 / 7800 服务；正式目录发布及运行中热重装不在本轮已验证范围内。
 
 ## 使用 OpenLIT SDK 直接上报 Trace
 
@@ -115,89 +134,16 @@ Python 未配置 gRPC 时默认使用 HTTP protobuf exporter。上面的 Trace �
 
 OpenLIT CLI 可同时发送 Metrics 和 Trace。其他信号应分别配置到支持的后端；将 CLI 通用 endpoint 指向这里，不能证明 CLI 全部遥测能力可用。
 
-## HTTP contract
 
-以下四个接口都使用 `POST /api/console/applications/{id}/logs/`，要求已登录工作区 session、`x-csrf-token` 和各自独立操作权限。`{id}` 是源或目标应用 ID，不是 Langfuse 项目 ID。
+## 插件依赖范围
 
-| 后缀 | JSON 请求 | 成功响应 |
-| --- | --- | --- |
-| `otlp/export` | `{ "log_conversation_ids": ["CONVERSATION_ID_1", "CONVERSATION_ID_2"] }` | 下载 `application/json` 标准 OTLP 对象，不套 `ApiSuccess` |
-| `otlp/import` | `{ "otlp": { "resourceSpans": [] } }` | `ApiSuccess<{accepted_events, duplicate_events, record_ids}>` |
-| `langfuse/export` | `{ "log_conversation_ids": ["CONVERSATION_ID_1", "CONVERSATION_ID_2"], "base_url": "https://YOUR_LANGFUSE_HOST", "public_key": "<PUBLIC_KEY>", "secret_key": "<SECRET_KEY>" }` | `ApiSuccess<{exported_records, exported_spans, trace_ids}>` |
-| `langfuse/import` | `{ "trace_ids": ["TRACE_ID_1", "TRACE_ID_2"], "base_url": "https://YOUR_LANGFUSE_HOST", "public_key": "<PUBLIC_KEY>", "secret_key": "<SECRET_KEY>" }` | `ApiSuccess<{accepted_events, duplicate_events, record_ids}>` |
+插件是独立 Rust 项目，显式声明下列直接依赖；版本由已提交的 Cargo.lock 固定。前端复用宿主 React、Ant Design 和 `@1flowbase/plugin-settings`，没有新增 npm 包。
 
-两个导出接口要求 `record_ids` 与 `log_conversation_ids` **恰好提供一个非空数组**。`record_ids` 精确选择任务记录，保留原接口行为；`log_conversation_ids` 选择会话全部任务，页面使用此字段。成员归属验证与全部来源事实读取在同一个 repeatable-read snapshot 中完成；包含跨应用、缺失或原生记录的选择整组拒绝。重复 ID 去重。
-
-`ApiSuccess` 将回执包在 `{"data": {...}, "meta": null}` 中。空的 `resourceSpans` 仅说明请求形状，导入事件需使用真实 Trace 数据。公开 SDK 上报返回标准 OTLP Trace 响应，不使用 Console 回执 envelope。
-
-既有 `/api/logs/v1/events` 原生上报、collector 协议和原生归档行为保持独立。
-
-### 接收开关与部分导入
-
-停用「日志接收」会阻止新的 Console 导入和 SDK 上报；已有历史记录仍可导出。
-
-Console 导入先收集、映射全部来源数据，再预校验所有 source batch，然后开始持久化。每个 source batch 原子提交，但整个多来源导入不是单一事务。后续批次失败且此前已有记录提交时，服务端返回 HTTP **409**，`code` 为 `agent_logs_partial_import`。此前提交保留。错误响应不包在 `ApiSuccess` 中，包含 `status`、`code`、`message`、`details`：
-
-```json
-{
-  "status": 409,
-  "code": "agent_logs_partial_import",
-  "message": "Earlier source batches persisted. Retry unchanged source facts to finish the import safely.",
-  "details": {
-    "accepted_events": 2,
-    "duplicate_events": 1,
-    "committed_records": 1
-  }
-}
-```
-
-示例数字表示已提交进度；`committed_records` 是记录数，不是 ID 数组。用未改变的来源事实重试可安全补完，已提交身份会去重，不重复计入新用量。尚无记录提交时的失败返回原始错误。
-
-公开 SDK OTLP 上报遵循 OTLP 规范的 `partial_success` 响应语义，与 Console 的 HTTP 409 错误及其回执详情分开。
-
-
-## 交换能保留什么
-
-1flowbase 自身导出在 metadata 的 `1flowbase_agent_log` 字段保存带版本的原始 source event，格式为 `1flowbase.agent-logs.source-fact/v1;base64,<JSON 的标准 Base64>`。使用单一字符串可经过 Langfuse 的 metadata 展平，同时保留带点键名、嵌套对象、数组、空值等原始结构。重新导入时保留 source/session/task/event 身份、raw 事实和 usage。此能力依赖 metadata 原样保留；若 Langfuse masking 或其他转换移除、改变它，就不承诺原生无损恢复。
-
-完整的旧嵌套 OTLP 来源封装仍可导入。已被旧版 Langfuse 展平成 `1flowbase_agent_log.*` 的封装会明确拒绝，需从原始来源重新导出；不能通过拆点键名猜测恢复。
-
-普通外部 Trace 可能只有一次 LLM 请求的历史 Context，不能据此宣称完整真人会话或真实任务终态。缺失的模型、用量和完成事实保持缺失；导入费用遵循后端已有价格规则进行估算，不扣余额。Agent Logs 根据来源提供的任务终态结束任务；只有 LLM 请求 Span 时，记录仍可能显示 `running`。OTLP 交换不是数据库备份。
-
-架构分为三层：
-
-```text
-OTLP / Langfuse 映射与交换                 协议层
-                    ↓
-source / session / task / event / usage / raw + 持久化
-                                         统一语义层
-                    ↑
-原生 collector adapter / OpenLIT          来源适配层
-```
-
-通用来源恢复留在共享 collector SDK，不复制到每个插件。现有原生 collector 无需为交换功能升级，collector 插件保持不变。
-
-后端协议层新增显式声明 `opentelemetry-proto` **0.33.1**，用于生成的 Trace 消息及官方 serde 表达；`prost` **0.14.1**，用于 protobuf 编解码；`tonic-types` **0.14.1**，用于官方 `google.rpc.Status` 错误表达。提供默认 features 的协议依赖关闭默认 features，不初始化 gRPC server、transport 或 telemetry provider。lockfile 同时新增协议包的间接依赖 `opentelemetry` 与 `opentelemetry_sdk` **0.33.1**，以及 `tonic` **0.14.6**、`prost-types` **0.14.1**，但不初始化 instrumentation runtime。`base64` 复用已有直接依赖，用于来源事实编码。OpenLIT **1.15.0** 只用于临时互通测试工具，不是 1flowbase 产品依赖；上面的 SDK 示例配置的是独立客户端应用。
-
-## 可选的网络中心路由
-
-Langfuse 导入、导出由 1flowbase 服务端发出外部请求。部署需要代理或其他已配置出站路由时，可在「网络中心」配置「Agent Logs 日志交换」，consumer 标识为 `agent_logs_exchange`。该路由配置是可选项，与 Langfuse 项目地址和凭据分开配置。本地 OTLP 文件交换不要求连接远端 Langfuse；OpenLIT 入站 Trace 仍使用前述公开 HTTP receiver。
-
-## 常见问题
-
-| 现象 | 核对 |
+| 包与锁定版本 | 用途 |
 | --- | --- |
-| SDK 上报被拒绝 | 当前应用 Bearer Key、日志接收已开启、准确的 `/api/logs/otlp/v1/traces` 路径和支持的 HTTP content type |
-| Console 交换无权限 | 工作区 session、CSRF token、当前交换操作权限；collector Key 不足以授权 |
-| Langfuse 交换失败 | 部署根地址、项目密钥对，以及 1flowbase 服务端到 Langfuse 的连通性 |
-| 导入后不是完整对话 | 检查源 Span 与 metadata；LLM 历史消息可能只是 Context |
-| 导出任务数与所选行数不同 | 页面选择完整会话，一条会话可包含多个任务；核对服务端任务数、Span 数及 Trace ID |
-| Trace 成功但 Metrics 失败 | 此处只接收 Trace；关闭其他信号或发送到支持的后端 |
-
-## 相关文档
-
-- [原生采集协议与恢复](https://github.com/taichuy/1flowbase/blob/dev/docs/agent-logs/README.zh-CN.md)
-- [原生客户端接入](https://github.com/taichuy/1flowbase/blob/dev/docs/agent-logs/native-clients.zh-CN.md)
-- [Codex / Claude Code 本地日志教程](https://github.com/taichuy/1flowbase/wiki/Agent-Logs-Local-Agents-CN)
-- [Langfuse OpenTelemetry 接入](https://langfuse.com/docs/opentelemetry/get-started)
-- [OpenLIT SDK 源码](https://github.com/openlit/openlit/tree/main/sdk)
+| `runtime-extension-sdk` 0.5.6（配套宿主精确 Git revision） | 统一回调、凭据、插件数据、日志与出站客户端 |
+| `tokio` 1.53.3 | 异步受管 worker |
+| `serde` 1.0.229、`serde_json` 1.0.154 | 协议与日志 JSON |
+| `base64` 0.22.1、`sha2` 0.10.9 | capsule、Basic 认证编码与稳定标识 |
+| `url` 2.5.8、`time` 0.3.55 | 服务地址和 RFC3339 范围 |
+| `prost` 0.14.1 | 解码标准 OTLP protobuf acknowledgement |

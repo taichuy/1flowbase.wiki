@@ -1,74 +1,93 @@
-# Exchange Agent Logs with OTLP and Langfuse
+# Exchange application logs with OTLP and Langfuse
 
 [中文](Agent-Logs-OTLP-and-Langfuse-CN)
 
+Langfuse integration is provided by the public official [@taichuy/langfuse runtime plugin](https://github.com/taichuy/1flowbase-official-plugins/tree/main/runtime-extensions/%40taichuy/langfuse). Export **Agent Flow native chat history** and **Agent Logs collected history** to Langfuse, or import Langfuse traces into a selected **Agent Logs** application.
 
-Use OTLP JSON to move selected log records between compatible systems, send several records to a Langfuse project, or import several Langfuse traces into a chosen 1flowbase application. Existing native collectors keep their installation, event upload and recovery behavior.
+The host owns source adapters, conversation/task/event facts, standard OTLP, and authorization. The plugin owns Langfuse APIs, conversion, pagination, and connection settings. Both sources share exchange semantics while retaining their storage responsibilities. Imports create historical log facts, without creating executable Agent Flow runs.
 
-## Prepare the applications and credentials
+## 1. Install the plugin and configure its service URL
 
-Create an **Agent Logs** application and an application API key if you will send SDK traces. Enable **Log reception**. For console exchanges, sign in to the correct workspace and obtain the operation permission for the exchange you need. An application key authorizes trace ingestion; it does not authorize console exchange operations.
+1. Obtain the public official **Langfuse** runtime `.1flowbasepkg`, upload it in Extension Center, and activate it. Grant its required contribution permissions and the user's operation permissions. Use a host supporting the paired `ApplicationLogsV1` and `HttpEgressV1` callbacks; deploy that host before upgrading the plugin. This acceptance covers uploading the CI package; publishing a registry listing is a separate release step.
+2. Open **Settings → Langfuse** (`/settings/langfuse`). The page supports English and Chinese.
+3. Enter the Langfuse deployment base URL and the destination project's **Public key** and **Secret key**. Cloud and self-hosted deployments, including URL path prefixes, are supported. Do not enter a trace page, OTLP endpoint, or a URL containing credentials.
+4. Click **Save**, then **Reload**, verify the saved URL, and click **Test connection**. The test accesses the real project API.
 
-For Langfuse, prepare your project's **Public Key**, **Secret Key**, and deployment base URL, such as `https://YOUR_LANGFUSE_HOST`. Use the deployment URL, not a trace page or `/api/public/otel/v1/traces`. Your 1flowbase server must be able to reach that deployment. The browser dialog keeps credentials in memory for the current exchange and clears them when it closes; Secret Key is masked.
+![Save and reload a Langfuse connection](https://raw.githubusercontent.com/wiki/taichuy/1flowbase/assets/langfuse-plugin/desktop-01-saved-connection.png)
 
-Logs can contain prompts, code and tool outputs. Select the records and destination you intend to share.
+The URL is stored in plugin-owned configuration; the host credential service stores both keys. Reading configuration returns the URL and credential presence, without returning keys. Leave both key fields blank to retain saved credentials; provide both to replace them. Your 1flowbase server must be able to reach Langfuse. Host Network Center manages egress for the managed-plugin consumer.
 
-## Select complete conversations and export OTLP JSON
+## 2. Export 1flowbase chat history to Langfuse
 
-1. Open the application's **Logs** page and select the conversations to exchange. A conversation may contain several tasks or chat turns; exports include the imported source facts for every task in each selected conversation.
-2. Open **Exchange logs**, choose **Export OTLP JSON**, then **Execute exchange**.
-3. Save the downloaded JSON file. It is a standard OTLP trace payload, not a platform backup or a native collector archive.
+1. Under **Export application logs**, choose an Agent Flow or Agent Logs source application.
+2. Enter a record start-time range in RFC3339 with a timezone, for example `2026-10-01T00:00:00+08:00` to `2026-10-16T00:00:00+08:00`. The lower bound is inclusive; the upper bound is exclusive. The range selects complete records, rather than clipping their events.
+3. Click **Export complete records**. The plugin traverses every selected page and sends each record's complete facts.
+4. Review `exported_records`, `exported_spans`, and `trace_ids`. In the same Langfuse project, locate those trace IDs and inspect inputs, outputs, spans, and metadata.
 
-On the global logs page, selected records are grouped by application and exported separately. There is no implicit cross-application target for an import: select the target application explicitly.
+![Export collected Agent Logs history](https://raw.githubusercontent.com/wiki/taichuy/1flowbase/assets/langfuse-plugin/desktop-02-export-agent_logs.png)
 
-![Select several log records and open Exchange logs](https://raw.githubusercontent.com/wiki/taichuy/1flowbase/assets/agent-logs-otlp/01-record-selection.png)
+![Export native Agent Flow chat history](https://raw.githubusercontent.com/wiki/taichuy/1flowbase/assets/langfuse-plugin/desktop-02-export-agent_flow.png)
 
-To import a file, open **Exchange logs**, choose **Import OTLP JSON**, choose an OTLP JSON object file, and execute the exchange. Review the server receipt: `accepted_events` and `duplicate_events` count events; `record_ids` identifies the resulting log records. Event counts are not conversation counts.
+![Actual traces in Langfuse](https://raw.githubusercontent.com/wiki/taichuy/1flowbase/assets/langfuse-plugin/desktop-03-langfuse-traces.png)
 
-## Export several records to Langfuse
+Records, conversations, traces, and events/spans are different units. A source conversation can contain several tasks. Native exports read full archives, canonical messages, and actual associated calls, rather than substituting UI summaries. Missing timestamps or text do not imply success or task completion.
 
-1. Select the records, open **Exchange logs**, and choose **Export to Langfuse**.
-2. Fill in **Langfuse URL**, **Public Key** and **Secret Key** for the destination project.
-3. Execute the exchange and review `exported_records`, `exported_spans` and `trace_ids`. `exported_records` counts resolved task records, rather than selected conversation rows; one conversation may export several tasks.
-4. Open the same project in Langfuse and locate the returned trace IDs. Inspect input, output, spans and metadata against the selected source records.
+## 3. Import Langfuse logs into a selected Agent Logs application
 
-![Configure a multi-record export to Langfuse](https://raw.githubusercontent.com/wiki/taichuy/1flowbase/assets/agent-logs-otlp/02-langfuse-export.png)
+1. Under **Import into AgentLogs**, choose the destination Agent Logs application and enable its log reception.
+2. Enter trace IDs separated by commas, whitespace, or newlines. Alternatively, enable **Select traces by date** and enter a timezone-aware range.
+3. Click **Import complete traces**. Every observation page of a selected trace is read before that trace is converted and imported. Date selection uses the Trace start time with an inclusive lower bound and an exclusive upper bound, then imports the complete selected Trace. Langfuse v4 `events_only` deployments use the supported observations v2 API.
+4. Review `accepted_events`, `duplicate_events`, and `record_ids`. Open the destination logs to inspect conversations and original trajectories. Unchanged repeated source facts are deduplicated; conflicting content under the same identity is rejected.
 
-![Locate exported traces in the destination Langfuse project](https://raw.githubusercontent.com/wiki/taichuy/1flowbase/assets/agent-logs-otlp/03-langfuse-traces.png)
+![Select a destination and review the import receipt](https://raw.githubusercontent.com/wiki/taichuy/1flowbase/assets/langfuse-plugin/desktop-04-import-receipt.png)
 
-The server sends OTLP traces to Langfuse's `/api/public/otel/v1/traces` with HTTP Basic authentication using the Public Key and Secret Key. The credentials belong to Langfuse; they are not 1flowbase application keys.
+![Import complete Traces by date](https://raw.githubusercontent.com/wiki/taichuy/1flowbase/assets/langfuse-plugin/desktop-04-date-import-receipt.png)
 
-Trace identity follows the source/session pair. Tasks and events become the span hierarchy within that Trace, so several task records in one session can share a Trace ID. Do not equate `exported_records` with the selected conversation row count or the length of `trace_ids`. The tutorial data contains two conversations, three tasks and 21 events, yielding three task records, two traces and 21 spans.
+![Imported conversation in the destination application](https://raw.githubusercontent.com/wiki/taichuy/1flowbase/assets/langfuse-plugin/desktop-05-imported-logs.png)
 
-## Import several traces from Langfuse
+The host rechecks the actual caller's application access, workspace, operation authorization, and reception state. System-scoped plugin activation does not give a user access to other workspaces. Application API keys authorize ingestion; plugin settings use a signed-in session, CSRF, and independent operation permissions.
 
-1. Open the target application's **Logs** page, or explicitly select the target on the global logs page.
-2. Choose **Import from Langfuse** in **Exchange logs** and enter the deployment URL and project keys.
-3. Paste the desired **Trace IDs**, separated by commas or newlines, and execute the exchange.
-4. Review `accepted_events`, `duplicate_events` and `record_ids`. Open those records to inspect the imported conversation and trajectory. Repeated identities with unchanged payloads are duplicates; a conflicting payload under the same identity is an error.
+## Completeness, failures, and retries
 
-![Choose a target and enter multiple Langfuse trace IDs](https://raw.githubusercontent.com/wiki/taichuy/1flowbase/assets/agent-logs-otlp/04-langfuse-import.png)
+Self-export maps the neutral OTLP attribute `1flowbase.agent_log.source_fact` to Langfuse metadata `1flowbase_agent_log`, as a versioned base64 source-event string, and restores it on import. It preserves source identity, ordering, full content, tools, usage, relationships, and nested raw facts. Missing or conflicting facts are explicit. Malformed or ambiguous self-capsules are rejected. External traces are converted from their actual messages, tools, usage, and relationships; `endTime` does not imply task success.
 
-![Inspect an imported record and its conversation](https://raw.githubusercontent.com/wiki/taichuy/1flowbase/assets/agent-logs-otlp/05-imported-conversation.png)
+Each source batch commits atomically, but a multi-source operation can partially complete. On failure, review the safe error code, confirmed progress, and current-step details. Missing record IDs are not fabricated. Retry unchanged source facts to finish safely; committed events are deduplicated. Remote export rejections or warnings also prevent a claim of complete success. Some deployments process exports asynchronously: an export receipt confirms acceptance; check the stored result in Langfuse.
 
-Remote import reads observation data for the requested Trace IDs from Langfuse's public observations-v2 API, including all observation pages. It can use the legacy observations API only after an explicit capability-not-found (404) response. It does not require a separate traces API to supply the data. Authentication, network and server failures should be resolved rather than interpreted as a legacy API signal.
+The plugin adds no business record-count or content-size ceiling. Host deadlines, cancellation, and existing transport safety budgets apply. Exceeding a budget fails explicitly, without silent truncation. Narrow the date range before retrying if needed.
 
-The v2 request uses `expandMetadata=1flowbase_agent_log` to retrieve the complete self-export metadata instead of its default truncated representation. Malformed responses or embedded source-event envelopes are rejected, rather than silently treated as successful recovery.
+## Standard OTLP and native archives
+
+The application Logs page retains **Exchange logs → Export/Import OTLP JSON**, and native ZIP archives remain separate. Standard OTLP export supports both native and collected sources; imports target Agent Logs.
+
+| Endpoint | Input and result |
+| --- | --- |
+| `POST /api/console/applications/{id}/logs/otlp/export` | Exactly one nonempty `record_ids` or `log_conversation_ids` array; returns a standard OTLP JSON object |
+| `POST /api/console/applications/{id}/logs/otlp/import` | `{ "otlp": { "resourceSpans": [...] } }`; receipt contains accepted/duplicate event counts and record IDs |
+
+Plugin API prefix: `/api/console/managed-services/langfuse`, with `GET/PUT /config`, `POST /test`, `GET /applications`, `POST /records/query`, `POST /export`, and `POST /import`. Business results are under `data`; inspect `success`. Failures include `error.code`, optional `error.status`, and `error.details`. HTTP 2xx alone does not establish a complete exchange.
+
+The former built-in `/logs/langfuse/export` and `/logs/langfuse/import` endpoints have been replaced by the installed settings page and plugin API. API consumers must migrate and use saved credentials. Standard OTLP console endpoints retain their HTTP error semantics, including `409 agent_logs_partial_import`; the public SDK receiver uses standard OTLP acknowledgements.
 
 <details>
-<summary>Mobile screenshots</summary>
+<summary>Mobile browser evidence</summary>
 
-![Select conversations on mobile](https://raw.githubusercontent.com/wiki/taichuy/1flowbase/assets/agent-logs-otlp/mobile-01-record-selection.png)
+![Connection configuration on mobile](https://raw.githubusercontent.com/wiki/taichuy/1flowbase/assets/langfuse-plugin/mobile-01-saved-connection.png)
 
-![Export to Langfuse on mobile](https://raw.githubusercontent.com/wiki/taichuy/1flowbase/assets/agent-logs-otlp/mobile-02-langfuse-export.png)
+![Native history export on mobile](https://raw.githubusercontent.com/wiki/taichuy/1flowbase/assets/langfuse-plugin/mobile-02-export-agent_flow.png)
 
-![Langfuse traces on mobile](https://raw.githubusercontent.com/wiki/taichuy/1flowbase/assets/agent-logs-otlp/mobile-03-langfuse-traces.png)
+![Import receipt on mobile](https://raw.githubusercontent.com/wiki/taichuy/1flowbase/assets/langfuse-plugin/mobile-04-import-receipt.png)
 
-![Import traces on mobile](https://raw.githubusercontent.com/wiki/taichuy/1flowbase/assets/agent-logs-otlp/mobile-04-langfuse-import.png)
-
-![Read the imported conversation on mobile](https://raw.githubusercontent.com/wiki/taichuy/1flowbase/assets/agent-logs-otlp/mobile-05-imported-conversation.png)
+![Imported conversation on mobile](https://raw.githubusercontent.com/wiki/taichuy/1flowbase/assets/langfuse-plugin/mobile-05-imported-logs.png)
 
 </details>
+
+## Verified version and installation package
+
+On 2026-10-15, plugin **0.1.2** passed actual desktop and mobile browser acceptance against **Langfuse v4.44.0 OSS**: [plugin CI and package artifacts](https://github.com/taichuy/1flowbase-official-plugins/actions/runs/38701528184), [paired host CI](https://github.com/taichuy/1flowbase/actions/runs/38701529354). Download the `.1flowbasepkg` from the plugin CI artifact and upload it in Extension Center. This acceptance package is unsigned; review and acknowledge the known-risk prompt shown during upload.
+
+The tested pair is host `a72190c9b` and plugin source `463a78c0`. Actual exports covered 21 collected events (3 tasks, 2 sessions) and 5 native events, with all 26 unique facts read back from Langfuse. The selected target accepted 26 events on first import; repeat import accepted 0 with 26 duplicates. Date selection imported 2 traces, accepting 0 with 21 duplicates. Complete raw-event equality, stable identities, and historical imports without executable runs all passed. Host CI executed 106 passing tests across 24 nonempty selectors; the plugin passed 22 tests.
+
+Package SHA-256: `6468494d77b96c59bea5ca46739c4da85971ffb1ac52dc8d2834f14bdd28de12`. Acceptance ran on isolated candidate ports; the existing 7600 / 7800 services were not restarted. A formal registry listing and hot reinstall into a running host were outside this verified scope.
 
 ## Send OpenLIT SDK traces directly
 
@@ -115,89 +134,16 @@ Python uses the HTTP protobuf exporter by default unless gRPC is configured. The
 
 OpenLIT's CLI can emit Metrics alongside Trace. Configure each additional signal for a backend that supports it; pointing the CLI's general endpoint at this Trace receiver does not establish support for all CLI telemetry.
 
-## HTTP contract
 
-All four console endpoints below use `POST /api/console/applications/{id}/logs/`, a signed-in workspace session, `x-csrf-token`, and their own operation permission. `{id}` is the target/source application ID, not a Langfuse project ID.
+## Plugin dependency scope
 
-| Suffix | JSON request | Successful response |
-| --- | --- | --- |
-| `otlp/export` | `{ "log_conversation_ids": ["CONVERSATION_ID_1", "CONVERSATION_ID_2"] }` | Downloadable `application/json` standard OTLP object; no `ApiSuccess` wrapper |
-| `otlp/import` | `{ "otlp": { "resourceSpans": [] } }` | `ApiSuccess<{accepted_events, duplicate_events, record_ids}>` |
-| `langfuse/export` | `{ "log_conversation_ids": ["CONVERSATION_ID_1", "CONVERSATION_ID_2"], "base_url": "https://YOUR_LANGFUSE_HOST", "public_key": "<PUBLIC_KEY>", "secret_key": "<SECRET_KEY>" }` | `ApiSuccess<{exported_records, exported_spans, trace_ids}>` |
-| `langfuse/import` | `{ "trace_ids": ["TRACE_ID_1", "TRACE_ID_2"], "base_url": "https://YOUR_LANGFUSE_HOST", "public_key": "<PUBLIC_KEY>", "secret_key": "<SECRET_KEY>" }` | `ApiSuccess<{accepted_events, duplicate_events, record_ids}>` |
+This standalone Rust plugin declares the direct dependencies below, pinned by its committed Cargo.lock. Its UI reuses host React, Ant Design, and `@1flowbase/plugin-settings`; it adds no npm packages.
 
-Both export endpoints require **exactly one nonempty array**: `record_ids` or `log_conversation_ids`. `record_ids` retains precise task-record selection; `log_conversation_ids` includes every task in the selected conversations and is used by the UI. Ownership validation and complete source-fact reads share one repeatable-read snapshot. A selection containing foreign, missing or native records is rejected as a whole. Duplicate IDs are deduplicated.
-
-`ApiSuccess` wraps the receipt as `{"data": {...}, "meta": null}`. The empty `resourceSpans` above illustrates the request shape; use a real trace payload to import events. Public SDK ingestion uses the standard OTLP trace response, not this console receipt envelope.
-
-The existing `/api/logs/v1/events` native ingress, collector protocols and native archive behavior remain separate.
-
-### Reception and partial import
-
-Disabling **Log reception** blocks new console imports and SDK ingestion. Historical records remain available for export.
-
-Console import gathers and maps all source data, then prevalidates every source batch before persisting. Each source batch is atomic; the complete multi-source import is not one transaction. If a later batch fails after earlier records have committed, the server returns HTTP **409** with `code: "agent_logs_partial_import"`. Earlier commits remain. The error body is unwrapped and includes `status`, `code`, `message`, and `details`:
-
-```json
-{
-  "status": 409,
-  "code": "agent_logs_partial_import",
-  "message": "Earlier source batches persisted. Retry unchanged source facts to finish the import safely.",
-  "details": {
-    "accepted_events": 2,
-    "duplicate_events": 1,
-    "committed_records": 1
-  }
-}
-```
-
-These example counts report committed progress; `committed_records` is a record count, not an ID array. Retry unchanged source facts to finish safely: already committed identities deduplicate rather than being counted as new usage. A failure before any records commit returns the underlying error.
-
-Public SDK OTLP ingestion follows the OTLP specification's `partial_success` response semantics. It remains separate from this console HTTP 409 error and its receipt details.
-
-
-## What survives an exchange
-
-1flowbase's exports store the versioned original source event in the `1flowbase_agent_log` metadata field as `1flowbase.agent-logs.source-fact/v1;base64,<standard Base64 JSON>`. A single string survives Langfuse metadata flattening while preserving literal dotted keys, nested objects, arrays and null values. Reimport preserves source/session/task/event identity, raw facts and usage. This preservation depends on the metadata surviving unchanged. If Langfuse masking or a transformation removes or changes it, native lossless recovery is not guaranteed.
-
-Intact legacy nested OTLP source envelopes remain readable. Legacy envelopes already flattened into `1flowbase_agent_log.*` keys by Langfuse are rejected; export them again from the original source. Splitting dotted keys cannot reliably restore the original structure.
-
-Ordinary external traces may contain only an LLM request's historical Context. Such context is not proof of a complete human conversation or an actual task terminal state. Missing model, usage or completion facts stay missing; imported cost estimates follow the backend's existing pricing rules and do not charge balances. Agent Logs completes a task when the source supplies a task terminal event. With only an LLM request span, the record can remain marked `running`. OTLP exchange is not a database backup.
-
-The architecture keeps three responsibilities separate:
-
-```text
-OTLP / Langfuse mapping and exchange       protocol layer
-                    ↓
-source / session / task / event / usage / raw + persistence
-                                         unified semantic layer
-                    ↑
-native collector adapters / OpenLIT       source adapter layer
-```
-
-Generic source recovery stays in the shared collector SDK rather than being copied into each plugin. Existing native collectors do not need an upgrade for this exchange feature; collector plugins are unchanged.
-
-The backend protocol layer newly declares `opentelemetry-proto` **0.33.1** for generated Trace messages and their official serde representation, `prost` **0.14.1** for protobuf encoding and decoding, and `tonic-types` **0.14.1** for the official `google.rpc.Status` error representation. Default features are disabled on the protocol dependencies that expose them; no gRPC server or transport, or telemetry provider, is initialized. The lockfile also adds `opentelemetry` and `opentelemetry_sdk` **0.33.1** as transitive dependencies of the protocol package, alongside `tonic` **0.14.6** and `prost-types` **0.14.1**; no instrumentation runtime is initialized. The existing direct `base64` dependency is reused for source-fact encoding. OpenLIT **1.15.0** is temporary interoperability test tooling, not a 1flowbase product dependency; the SDK examples above configure your separate client application.
-
-## Optional Network Center routing
-
-Langfuse import and export make outbound requests from the 1flowbase server. If your deployment needs a proxy or another configured egress route, configure **Agent Logs exchange** in **Network Center**; its consumer identifier is `agent_logs_exchange`. This routing configuration is optional and separate from the Langfuse project URL and keys. Local OTLP file exchange does not require a remote Langfuse connection. Incoming OpenLIT traces still use the public HTTP receiver described above.
-
-## Troubleshooting
-
-| Symptom | Check |
+| Package and locked version | Purpose |
 | --- | --- |
-| SDK upload rejected | Correct application Bearer key, enabled Log reception, exact `/api/logs/otlp/v1/traces` route and supported HTTP content type |
-| Console exchange forbidden | Workspace session, CSRF token and the permission for that specific operation; a collector key is insufficient |
-| Langfuse exchange fails | Deployment base URL, project key pair, and connectivity from the 1flowbase server |
-| No complete conversation after import | Inspect the source spans and metadata; instrumented LLM history may be Context only |
-| Exported task count differs from selected rows | The UI selects complete conversations, which may contain several tasks; check the server task/span counts and Trace IDs |
-| Trace arrives but Metrics fails | This receiver supports Trace only; disable other signals or send them to a supported backend |
-
-## Related guides
-
-- [Native collector protocol and recovery](https://github.com/taichuy/1flowbase/blob/dev/docs/agent-logs/README.md)
-- [Native client integration](https://github.com/taichuy/1flowbase/blob/dev/docs/agent-logs/native-clients.md)
-- [Local Codex / Claude Code collection tutorial](https://github.com/taichuy/1flowbase/wiki/Agent-Logs-Local-Agents-CN)
-- [Langfuse OpenTelemetry integration](https://langfuse.com/docs/opentelemetry/get-started)
-- [OpenLIT SDK source](https://github.com/openlit/openlit/tree/main/sdk)
+| `runtime-extension-sdk` 0.5.6, pinned to the paired host Git revision | Shared callbacks, credentials, plugin data, application logs, and egress clients |
+| `tokio` 1.53.3 | Asynchronous managed worker |
+| `serde` 1.0.229, `serde_json` 1.0.154 | Protocol and log JSON |
+| `base64` 0.22.1, `sha2` 0.10.9 | Capsules, Basic authentication encoding, stable identifiers |
+| `url` 2.5.8, `time` 0.3.55 | Service URLs and RFC3339 ranges |
+| `prost` 0.14.1 | Standard OTLP protobuf acknowledgement decoding |

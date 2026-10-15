@@ -18,7 +18,7 @@
 ## Use Cases
 
 - [Agent Logs：同步 Codex、Claude Code 本地日志（中文）](Agent-Logs-Local-Agents-CN)
-- Agent Logs OTLP / Langfuse / OpenLIT: [EN](Agent-Logs-OTLP-and-Langfuse) / [中文](Agent-Logs-OTLP-and-Langfuse-CN)
+- Application logs: OTLP / Langfuse / OpenLIT: [EN](Agent-Logs-OTLP-and-Langfuse) / [中文](Agent-Logs-OTLP-and-Langfuse-CN)
 
 - ChatGPT MCP: [EN](ChatGPT-MCP-API-Key-Authorization) / [中文](ChatGPT-MCP-API-Key-Authorization-CN)
 
