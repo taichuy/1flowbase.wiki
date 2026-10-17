@@ -87,6 +87,7 @@ Use this when Claude Code or another agent client feels expensive, slow, or opaq
 
 - [1flowbase 架构目录](Architecture-CN)
 - [请求架构与 Interface Invocation 生命周期](Request-Architecture-and-Invocation-Lifecycle-CN)
+- [请求、插件与事件生命周期](Event-Lifecycle-CN) · [English](Event-Lifecycle)
 - [Console Route Registry 路由注册指南](Console-Route-Registry-Route-Registration-CN)
 - [Schema UI 分层：画布节点、系统页面与插件设置页的边界](Schema-UI-Layering-CN)
 - [Git 工作空间与多 Agent 并发开发手册](Git-Workspaces-for-Multi-Agent-Development-CN)

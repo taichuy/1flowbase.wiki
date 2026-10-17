@@ -36,8 +36,10 @@ HTTP / SSE / WebSocket / MCP
 
 ## 插件与扩展
 
+- [请求、插件与事件生命周期：交付边界与旧机制退役](Event-Lifecycle-CN)
+
 - [插件组合、生命周期与事件](Plugin-Composition-Architecture-CN)
-- [插件生命周期契约](https://github.com/taichuy/1flowbase/blob/533d8acfddb1ffdf01700d80a42ba649120a902e/docs/architecture/plugin-lifecycle-contracts.md)
+- [插件生命周期契约](https://github.com/taichuy/1flowbase/blob/4f227b292886cb21497488066fd0a01880a901a3/docs/architecture/plugin-lifecycle-contracts.md)
 - [插件管理的数据模型](https://github.com/taichuy/1flowbase/blob/533d8acfddb1ffdf01700d80a42ba649120a902e/docs/architecture/plugin-managed-data-model.md)
 - 开发入口：[扩展类目](Plugin-Extensions-CN)、[GitHub 登录](Plugin-GitHub-Login-CN)、[模型供应商](Plugin-Model-Provider-CN)
 

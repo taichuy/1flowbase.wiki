@@ -25,9 +25,11 @@ Business commit, invocation terminal, protocol delivery and subscriber ACK are s
 
 ## Requests and plugins
 
+- [Request, plugin and event lifecycles](Event-Lifecycle)
+
 - [Request and invocation lifecycle](Request-Architecture-and-Invocation-Lifecycle)
 - [Plugin composition](Plugin-Composition-Architecture)
-- [Plugin lifecycle contracts](https://github.com/taichuy/1flowbase/blob/533d8acfddb1ffdf01700d80a42ba649120a902e/docs/architecture/plugin-lifecycle-contracts.en.md)
+- [Plugin lifecycle contracts](https://github.com/taichuy/1flowbase/blob/4f227b292886cb21497488066fd0a01880a901a3/docs/architecture/plugin-lifecycle-contracts.en.md)
 - [Managed data models](https://github.com/taichuy/1flowbase/blob/533d8acfddb1ffdf01700d80a42ba649120a902e/docs/architecture/plugin-managed-data-model.md)
 
 Protocol adapters consume compiled registries, bindings and authorization projections. Calls freeze identity instead of assembling routes dynamically. UI visibility is not authorization.
