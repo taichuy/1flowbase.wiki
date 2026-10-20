@@ -1,237 +1,148 @@
-# 示例：GitHub 一键登录认证插件
+# GitHub 一键登录
 
-[返回插件扩展](Plugin-Extensions-CN) · [下一篇：新增模型供应商插件](Plugin-Model-Provider-CN)
+[返回插件扩展](Plugin-Extensions-CN) · [插件源码](https://github.com/taichuy/1flowbase-official-plugins/tree/main/runtime-extensions/@taichuy/github-login)
 
-目标是在 1flowbase 登录页增加“使用 GitHub 登录”：用户跳转 GitHub 完成授权，返回后由宿主识别本地账号并建立正常会话。
+在认证中心新建 GitHub 登录入口后，用户在登录方式列表点击“GitHub”即可直接发起授权，完成后进入 1flowbase。管理员可以决定是否允许新用户注册，以及首次注册时要求 GitHub 账号已注册满几年。
 
-**本文是基于当前认证边界的实现设计示例，不是已发布插件的安装说明。** 基线 [`2143c8d4`](https://github.com/taichuy/1flowbase/tree/2143c8d45676178b754376d6b8f4b552ad7a2b7d) 已有认证提供者声明、登录入口、外部身份映射和会话能力；尚未提供本文的 GitHub OAuth 处理器、回调路由及完整生产装配。文中的 `acme.github-auth`、新路径和目录均为示例命名。
+首次使用可能仍需要在 GitHub 登录和同意授权。“一键登录”表示不需要再为 1flowbase 输入另一套密码。
 
-## 为什么选择可信宿主认证扩展
+## 准备工作
 
-GitHub 登录需要验证外部身份，再由宿主决定它属于哪个本地用户。应把这一能力接入 `HostExtension` 的认证边界，按宿主启动和重启管理。
+- 使用包含本次受管 GitHub 认证支持的宿主构建。插件最低兼容发行目标为 **0.5.8**；截至 2026-10-20，已发布的 **v0.5.7 不含此能力**，不能只升级到该旧发行版。本文演示使用包含本次改动的 `dev` 构建，具体提交见文末验证记录。
+- 准备浏览器可访问的固定站点地址。本文演示 `https://1flowbase.taichuy.cn`；部署到自己的环境时替换为自己的域名。
+- 在 GitHub 的 **Settings → Developer settings → OAuth Apps → New OAuth App** 创建应用。
 
-需要区分三个相近名称：
+GitHub OAuth App 的两个地址示例：
 
-| 入口 | 职责 | 与本例的关系 |
-| --- | --- | --- |
-| `auth_providers` / `AuthenticatorProvider` | 定义登录方式及验证外部身份 | 本例的主要接入点 |
-| `interface_authentication_adapters` | 把请求凭据转换为指定类型的可信主体 | 用于接口调用认证，不等于一套 GitHub OAuth 登录流程 |
-| Provider 协议中的 `auth` | 获取或维护上游模型供应商凭据 | 不用于登录 1flowbase |
-
-现有 `model_definitions.create` Hook 面向数据建模定义创建，不能在其中代替登录处理器，也不能让受管 worker 返回一个用户编号就取得本地身份。
-
-## 用户实际经历的流程
-
-```mermaid
-sequenceDiagram
-    participant U as 用户浏览器
-    participant P as 可信 GitHub 认证扩展
-    participant G as GitHub
-    participant H as 宿主认证与会话
-    U->>P: 点击“使用 GitHub 登录”
-    P->>P: 检查登录入口，创建一次性登录事务
-    P-->>U: 跳转 GitHub 授权页
-    U->>G: 登录并同意授权
-    G-->>U: 携带 code、state 返回回调
-    U->>P: 回调请求
-    P->>P: 验证并领取一次性事务
-    P->>G: 服务端兑换 access token
-    P->>G: 使用 token 获取当前用户
-    P->>H: 提交经验证的外部身份
-    H->>H: 查找已绑定账号，检查状态与作用域
-    H-->>U: 设置宿主会话，跳转允许的站内页面
-```
-
-“一键登录”表示用户不用在 1flowbase 再输入一套密码。首次使用仍可能需要在 GitHub 登录或同意授权。
-
-本例采用**已绑定账号才能登录**的最小范围。当前 `AuthKernel::login` 也是查找已有外部身份绑定，查不到就拒绝。自动注册、按邮箱合并账号和自动加入工作区，需要单独确定规则并实现，不在示例中默认开启。
-
-## 开发前准备
-
-在 GitHub 创建 OAuth App，并配置部署环境的首页与回调地址。以 `https://flow.example.com` 为示例站点：
-
-| 配置 | 示例或说明 | 持有者 |
-| --- | --- | --- |
-| OAuth App 的客户端标识 | `client_id` | 宿主配置；本身不是密钥 |
-| OAuth App 的客户端密钥 | `client_secret` | 仅后端秘密配置 |
-| 回调地址 | `https://flow.example.com/api/public/auth/acme.github-auth/callback` | 固定配置，与 GitHub 登记值一致 |
-| 认证类型 | `acme.github-auth.github` | 插件声明并由宿主注册 |
-| 认证连接 | `connection_id` | 宿主持久身份域 |
-| 登录入口 | `login_entry_id` | 宿主选择本次登录使用的入口 |
-
-本例针对 GitHub.com。GitHub Enterprise Server 的地址、版本能力和身份域应另行配置与验证，不能共享一个含糊的 issuer。
-
-只为读取 GitHub 公开身份时，空 scope 可以满足最小目的；确需非公开邮箱再申请 `user:email`。不要为了登录申请 `repo`。GitHub 对已有授权的 scope 有复用行为，收到 token 后仍应检查实际授予范围。
-
-## 插件和宿主各自实现什么
-
-| 部分 | 认证扩展负责 | 宿主负责 |
-| --- | --- | --- |
-| 登录方式 | 声明认证类型、专有配置和登录按钮 | 注册定义、管理连接与登录入口、投影公开字段 |
-| OAuth 协议 | 构造授权请求、校验回调、兑换 token、获取 GitHub 用户 | 提供受控配置、路由装配与所需状态存储入口 |
-| 外部身份 | 根据 GitHub 的可信响应构造验证结果 | 检查连接归属并查找本地绑定 |
-| 本地权限 | 不自行赋予管理员、租户或工作区身份 | 检查用户状态、加载有效作用域与权限 |
-| 会话 | 把验证结果交给宿主 | 签发会话、设置 Cookie、沿用 CSRF 与过期策略 |
-| 发布 | 提供实现与声明 | 在启动流程装配真实实现并重启生效 |
-
-### 建议的实现组成
-
-下面是职责目录示意，不是现有仓库内已经生成的插件：
-
-```text
-acme.github-auth/
-├─ manifest.yaml                 安装与宿主扩展身份
-├─ host-extension.yaml           认证类型、配置、路由贡献
-└─ src/
-   ├─ lib.rs                    可信实现的注册入口
-   ├─ oauth.rs                  GitHub 授权、兑换与用户查询
-   ├─ login_transaction.rs      state、PKCE 与一次性事务
-   ├─ provider.rs               外部身份验证与宿主接缝
-   ├─ routes.rs                 发起和回调处理器
-   └─ public_login.tsx          “使用 GitHub 登录”公开区块
-```
-
-若需要新增持久结构，应由宿主支持的存储和 migration 入口接入。多实例部署不能只把 OAuth 事务保存在某个进程的内存里。
-
-## 第一步：声明认证方式与公开入口
-
-`AuthProviderContributionManifest` 当前包含：
-
-| 字段 | 本例用途 |
+| 字段 | 示例 |
 | --- | --- |
-| `auth_type` | 使用扩展拥有的类型名，例如 `acme.github-auth.github` |
-| `display_name` | `GitHub 登录` |
-| `config_schema` | 声明 `client_id`、`client_secret`、`callback_url` 等专有配置 |
-| `default_public_ui_block` | 实际登录区块源码字符串，不能只填一个组件名字 |
-| `public_variable_keys` | 允许公开给登录区块的配置键白名单 |
-| `public_route_ids` | 本扩展在 `routes` 中实际声明的公开认证路由标识 |
+| Homepage URL | `https://1flowbase.taichuy.cn` |
+| Authorization callback URL | `https://1flowbase.taichuy.cn/api/public/auth/external/callback` |
 
-配置片段如下，仅展示 `config_schema`，不是完整可安装清单：
+宿主需要配置固定公开 origin，修改后重启后端：
 
-```yaml
-config_schema:
-  - key: client_id
-    label: GitHub 客户端标识
-    type: string
-    required: true
-  - key: client_secret
-    label: GitHub 客户端密钥
-    type: secret
-    required: true
-  - key: callback_url
-    label: GitHub 回调地址
-    type: string
-    required: true
-public_variable_keys: []
+```dotenv
+API_AUTH_PUBLIC_ORIGIN=https://1flowbase.taichuy.cn
 ```
 
-最小登录按钮只需当前 `login_entry_id` 和固定的宿主发起入口，无需向浏览器下发客户端密钥。`public_variable_keys` 不能引用 `secret` / `password` 类型字段；配置也不能覆盖核心的 `enabled`、`title`、`public_ui_block` 等字段。
+本地使用外网穿透时，前端端口和 `/api` 代理都要能正常访问后端。OAuth App 回调地址应指向公开域名，不填写后台设置页地址，也不填写只在服务器上可访问的 localhost。
 
-示例拟新增的两个路由如下，**当前服务没有这两个端点**：
+保存 GitHub 提供的 **Client ID**，并生成 **Client Secret**。Client Secret 只填入后台密钥表单，不放进登录区块、URL、截图或公开文档。登录仅申请读取已验证邮箱所需的 `user:email` 权限，不申请仓库 `repo` 权限。
 
-| 标识 | 方法与路径 | 职责 |
-| --- | --- | --- |
-| `acme.github-auth.start` | `GET /api/public/auth/acme.github-auth/start` | 接收 `login_entry_id`，创建登录事务并跳转 |
-| `acme.github-auth.callback` | `GET /api/public/auth/acme.github-auth/callback` | 校验回调并完成登录 |
+## 1. 安装并启用插件
 
-清单中的公开认证路由必须同时出现在 `routes` 与该提供者的 `public_route_ids` 中，路径位于 `/api/public/auth/`。路由还要有真实处理器及宿主要求的资源、动作与调用契约装配；声明本身不会创建可执行 HTTP 入口。
+进入 **设置 → 扩展中心**，安装并启用 **GitHub 一键登录**。如果使用本机验证包，选择上传对应平台的 `.1flowbasepkg` 文件；正式发行包使用扩展中心的官方来源。
 
-## 第二步：实现 OAuth 登录事务
+安装和启用是两个步骤。启用后宿主会为该认证贡献准备精确执行权限，插件才能验证身份和使用宿主 HTTP 出口。
 
-可以用一条有过期时间的事务记录表达一次登录尝试：
+本文验证的开发构建仍报告版本号 `0.5.7`，本机使用独立的 `0.1.0-dev.20261020.3` 验收包，通过正式上传和启用流程安装。该本地上传流程实际只要求确认自构建包的风险，没有出现版本兼容性确认。官方目录会依据插件声明的最低宿主版本检查兼容性；若使用已包含认证改动的开发构建，需先核对源码再处理其兼容性提示。普通已发行 `v0.5.7` 用户应升级宿主，确认提示不能替代缺失能力。
 
-```text
-登录事务 = {
-  随机 state 的摘要,
-  浏览器绑定标识的摘要,
-  login_entry_id,
-  connection_id,
-  固定 callback_url,
-  PKCE code_verifier,
-  允许的站内返回路径,
-  过期时间,
-  消费状态
-}
-```
+![扩展中心中的 GitHub 登录插件，完整 PC 页面](https://raw.githubusercontent.com/wiki/taichuy/1flowbase/assets/github-login/01-extension-center.png)
 
-这些是示例逻辑字段，不是已经存在的数据库表。`code_verifier` 留在后端受保护的状态中；回调必须检查 state、浏览器绑定、入口与连接，并用原子操作领取一次性事务。并发回调和重放只能有一次成功取得处理权；失败后由用户重新发起登录。
+## 2. 从认证模板新建登录入口
 
-GitHub.com 当前支持 PKCE 的 `S256` 方法。生成独立的高熵 `code_verifier`，计算：
+打开 **设置 → 认证中心**（`/settings/auth-center`），点击新建，认证类型选择 **GitHub 一键登录**，填写入口名称并保存。
 
-```text
-code_challenge = BASE64URL(SHA256(ASCII(code_verifier)))，去掉末尾填充符
-```
+![认证中心选择 GitHub 登录模板，完整 PC 页面](https://raw.githubusercontent.com/wiki/taichuy/1flowbase/assets/github-login/02-create-entry.png)
 
-向 `https://github.com/login/oauth/authorize` 发送 URL 编码后的 `client_id`、固定 `redirect_uri`、`state`、所需 `scope`、`code_challenge` 和 `code_challenge_method=S256`。PKCE 不能代替 state 与浏览器绑定。
+打开新入口的配置表单：
 
-回调校验通过后，由后端请求 `https://github.com/login/oauth/access_token`，提交 `client_id`、`client_secret`、`code`、同一个 `redirect_uri` 和原 `code_verifier`，并请求 JSON 响应。不要在浏览器兑换 token，也不要把 token 放进站内跳转 URL。
-
-随后携带 token 调用 `GET https://api.github.com/user`，按 GitHub REST 要求设置请求头。可信身份来自这次服务端查询，不能相信浏览器提交的 `github_user_id`。
-
-## 第三步：构造外部身份，交给宿主完成登录
-
-使用 GitHub 返回的稳定 `id` 作为主体值，`login` 与邮箱作为展示资料。建议的身份映射如下；`github_user_id` 是本例定义的主体类型名：
-
-| 宿主领域字段 | 本例值 |
+| 配置 | 如何填写 |
 | --- | --- |
-| `connection_id` | 本次事务冻结并校验的认证连接 |
-| `subject_type` | `github_user_id` |
-| `subject_value` | GitHub `id` 的字符串形式 |
-| `issuer` | `https://github.com` |
-| `realm` | 本例无额外身份域时为空 |
-| `profile` | 经过选择的用户名、头像等展示资料 |
+| 客户端 ID | GitHub OAuth App 的 Client ID |
+| 客户端密钥 | GitHub OAuth App 的 Client Secret |
+| 回调地址 | 宿主生成的只读地址；原样复制到 GitHub OAuth App |
+| 允许新用户注册 | 开启后，符合条件的未知 GitHub 身份可以注册为普通成员 |
+| GitHub 账号最低注册年限 | 非负整数，`0` 表示不限；仅检查首次注册 |
 
-GitHub OAuth App 的访问 token 不是本地会话，也不能按一个未验证的 OIDC ID token 来处理。宿主的 `VerifiedExternalIdentity` 是进程内类型，不提供直接反序列化；它必须由可信验证流程构造。把外部 JSON 中的 `verified` 改成 `true` 不构成认证。
+保存后密钥不会回显。再次编辑时留空会保留原密钥，填写新值则替换。确认配置完成后启用入口。
 
-后续必须保留宿主既有检查：
+插件默认关闭新用户注册。如果希望 GitHub 首次登录创建独立的本站账号，请明确开启“允许新用户注册”；新账号使用普通成员权限。已有账号则可以保持注册关闭，登录后主动绑定 GitHub。
 
-1. 登录入口仍启用，认证连接仍匹配。
-2. 外部身份能精确查到本地已绑定账号。
-3. 本地账号未停用。
-4. 由宿主解析有效租户、工作区和角色。
-5. 使用宿主会话签发与响应投影流程完成登录。
+![GitHub 认证入口完整配置页面，填写真实凭据前截图](https://raw.githubusercontent.com/wiki/taichuy/1flowbase/assets/github-login/03-configuration.png)
 
-不要按同名 GitHub 用户名或相同邮箱自动接管已有账号。绑定应在已认证的本地账号上下文中完成，并验证该次外部身份；本例不额外定义一个未经授权的绑定接口。
+## 3. 已有账号先绑定 GitHub
 
-## 第四步：补齐当前宿主装配接缝
+如果已经有 1flowbase 账号，先用原有方式登录，进入 **个人中心 → 安全设置**，在外部账号绑定中点击 **绑定 GitHub**，按提示完成 GitHub 授权。
 
-当前源码有两个需要开发时明确处理的接缝：
+![个人安全设置中的外部账号绑定，完整 PC 页面](https://raw.githubusercontent.com/wiki/taichuy/1flowbase/assets/github-login/04-link-account.png)
 
-**定义注册与实现注册分开。** `AuthenticatorRegistry::from_host_extensions` 会读取 `auth_providers` 生成定义；当前生产启动使用这条路径，它不会自动实例化 GitHub 的 `AuthenticatorProvider`。`from_providers` 可以构造实现映射，但不能把它单独替换到启动流程就认为配置定义也已完整。需要把声明与可信实现一起装配，并校验对应关系。
+绑定必须在同一次有效登录会话中完成。同一 GitHub 身份只能关联一个本地账号；绑定不会改变本地账号的角色或权限。复制登录入口也不会自动绑定任何用户。
 
-**现有登录调用仍使用 `identifier` / `password` 输入。** `AuthenticatorProvider::authenticate` 当前接受 `login_entry`、`identifier`、`password` 和 repository。OAuth 回调并不是天然匹配的密码表单。实现时需要为经验证的 OAuth 结果增加清晰的宿主完成登录接缝，复用既有账号、权限与会话步骤；不能虚构一个已经存在的 `complete_oauth_login` API，也不应把任意客户端身份 JSON 塞进 `password`。
+## 4. 使用 GitHub 登录
 
-本示例建议以明确类型表达 OAuth 登录完成输入，具体内部端口和 API 契约需在开发任务中确定。登录按钮区块可参考当前密码登录区块的 `ctx.inputs.login_entry_id`、错误展示及返回认证方式选择器机制；按钮点击后的整页跳转与回调成功后的会话刷新仍需真实浏览器验证。
+退出当前账号，在登录方式列表点击 **GitHub**，即直接进入 GitHub 授权，完成后返回 1flowbase。无需再打开包含第二个登录按钮的中间页面。
 
-`native.library` / `entry_symbol` 也必须对应宿主实际支持的实现入口。不要把一个不存在的 `builtin://acme.github-auth` 写进 YAML 当成已完成装配。首次交付宜与宿主可信实现一起发布并重启验证。
+若直接打开 GitHub 入口链接，或站点只有这一个登录入口，页面会显示一个 GitHub 按钮，由用户点击发起。取消授权或登录失败后不会自动跳转重试。
 
-## 验收场景
+![登录方式列表中的 GitHub 入口，完整 PC 页面](https://raw.githubusercontent.com/wiki/taichuy/1flowbase/assets/github-login/05-sign-in.png)
 
-| 场景 | 应观察到的结果 |
+## 注册规则如何生效
+
+| 当前情况 | 结果 |
 | --- | --- |
-| 已绑定且启用的用户完成 GitHub 授权 | 得到正常宿主会话，只拥有本地有效权限 |
-| 未绑定用户 | 不登录、不自动注册，也不自动合并同邮箱账号 |
-| 用户取消授权 | 返回明确可重试的登录状态，不签发会话 |
-| state 缺失、过期、浏览器绑定不匹配或回放 | 拒绝，不兑换或重复消费凭据 |
-| 两次回调并发 | 一次性事务只有一个处理者 |
-| GitHub code 无效、PKCE 不匹配或 token 兑换失败 | 不签发会话，失败原因可诊断 |
-| GitHub 邮箱为空或用户名变更 | 身份仍按稳定 `id` 解析 |
-| 用户或登录入口在跳转期间被停用 | 回调完成阶段拒绝登录 |
-| 返回路径指向外部站点 | 拒绝该跳转或使用预设站内目标 |
-| 多实例、进程重启 | 不串用事务；无法恢复的尝试要求重新登录 |
-| 成功登录后的受保护页面与注销 | 沿用宿主会话、CSRF、过期和注销规则 |
+| GitHub 身份已绑定本地账号 | 直接登录；不受首次注册开关和最低年限限制 |
+| 未绑定，关闭新用户注册 | 不创建账号；提示先登录已有账号并绑定 |
+| 未绑定，开启注册且达到最低年限 | 使用已验证主邮箱创建普通成员和外部身份绑定 |
+| 未绑定，但未达到最低年限 | 拒绝首次注册并说明账号年龄要求 |
+| 未绑定，没有已验证主邮箱 | 提示先在 GitHub 验证主邮箱 |
+| 邮箱已被已有账号使用 | 不自动合并；先登录已有账号，再显式绑定 |
+| 本地账号、登录入口或插件停用 | 拒绝登录 |
 
-验收必须覆盖真实 GitHub 测试 OAuth App、宿主启动装配与浏览器往返。声明可解析或 mock 用户查询通过，不能单独证明登录插件可用。
+最低年限按 GitHub 返回的账号创建时间计算 **UTC 日历周年**。例如设置 `1` 时，要到下一年的对应日期和时间才满足条件；2 月 29 日的周年在非闰年按 2 月 28 日计算。该规则只控制新注册，不会把已绑定用户踢出登录。
 
-## 源码与协议依据
+自动注册的成员使用现有默认普通成员角色，不创建密码登录身份，也不会因 GitHub 账号名称或邮箱相同取得已有用户权限。
 
-- [认证提供者清单与校验](https://github.com/taichuy/1flowbase/blob/2143c8d45676178b754376d6b8f4b552ad7a2b7d/api/crates/plugin-framework/src/host_extension_contribution.rs)
-- [认证注册表、外部登录和会话流程](https://github.com/taichuy/1flowbase/blob/2143c8d45676178b754376d6b8f4b552ad7a2b7d/api/crates/control-plane/src/auth/mod.rs)
-- [生产启动装配](https://github.com/taichuy/1flowbase/blob/2143c8d45676178b754376d6b8f4b552ad7a2b7d/api/apps/api-server/src/lib.rs)
-- [外部身份领域类型](https://github.com/taichuy/1flowbase/blob/2143c8d45676178b754376d6b8f4b552ad7a2b7d/api/crates/domain/src/auth/mod.rs)
-- [当前密码登录公开区块](https://github.com/taichuy/1flowbase/blob/2143c8d45676178b754376d6b8f4b552ad7a2b7d/api/crates/control-plane/src/auth/public_ui_blocks/password_local.tsx)
-- [公开登录接口的生命周期接入](https://github.com/taichuy/1flowbase/blob/2143c8d45676178b754376d6b8f4b552ad7a2b7d/api/apps/api-server/src/routes/identity/sign_in_interface.rs)
-- [GitHub 官方：创建 OAuth App](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/creating-an-oauth-app)
-- [GitHub 官方：OAuth 授权流程与 PKCE](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps)
-- [GitHub 官方：OAuth App 的权限范围](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/scopes-for-oauth-apps)
-- [GitHub 官方：获取当前认证用户](https://docs.github.com/en/rest/users/users#get-the-authenticated-user)
+首次注册会按下表初始化个人资料：
+
+| 本站字段 | 来源与规则 |
+| --- | --- |
+| 账号 | 优先使用 GitHub 用户名；与已有账号重名时自动添加唯一后缀 |
+| 昵称 | GitHub 公开名称；为空时使用 GitHub 用户名 |
+| 头像 | GitHub 头像地址 |
+| 邮箱 | GitHub 已验证的主邮箱 |
+| 真实姓名 | 留空，公开名称不作为实名证明 |
+
+这些资料只在首次建号时初始化。再次登录不会覆盖你在本站修改过的资料；已有账号主动绑定 GitHub，也不会改写原账号资料或权限。GitHub 身份仍按不可变数字 ID 识别，用户名只用于首次账号初始化。
+
+## 常见问题
+
+**GitHub 提示回调地址不匹配（The redirect_uri is not associated with this application）**
+
+核对 GitHub OAuth App、认证中心只读回调地址和 `API_AUTH_PUBLIC_ORIGIN`。三者的协议、域名和路径需要一致。必须编辑当前 Client ID 对应应用的 **Authorization callback URL**；只修改 Homepage URL 不会修复回调配置。修改公开 origin 后重新启动后端，再从本站重新发起授权，不复用旧链接。
+
+**授权后提示请求过期或已使用**
+
+OAuth 登录事务有效期为 10 分钟，并绑定发起授权的浏览器。不要复制回调 URL 到另一浏览器，也不要刷新或重复使用旧回调；返回登录页重新发起。
+
+**关闭注册后，新用户无法登录**
+
+这是预期行为。关闭注册仍允许已有绑定账号登录；已有本地账号的用户应先用原方式登录，再在安全设置绑定 GitHub。
+
+**邮箱相同，为什么没有直接登录原账号？**
+
+邮箱相同不代表用户允许账号合并。平台按 GitHub 不变的数字用户 ID 与认证连接解析身份，关联已有账号必须显式绑定。
+
+**更改 GitHub 用户名是否会丢失绑定？**
+
+不会仅因用户名变化而丢失。身份使用 GitHub 数字 ID，不使用可修改的用户名或邮箱作为主体标识。
+
+**为什么 GitHub 名称没有自动填入真实姓名？**
+
+GitHub 的公开名称是可自由修改的展示名称，会用于初始化昵称。真实姓名需要用户自行填写，不从公开名称推断。
+
+**怎样替换泄露的 Client Secret？**
+
+先在 GitHub OAuth App 中生成新密钥，更新认证中心表单，再撤销旧密钥。不要依赖后台回显找回旧密钥。
+
+## 实现与验证边界
+
+GitHub 插件负责授权 URL、token 兑换、GitHub 用户资料及账号年龄规则。宿主负责密钥加密、浏览器绑定、state 和 PKCE、一次性回调、内部用户事务、显式绑定以及正常会话签发。
+
+本文截图均来自实际浏览器，尺寸为 1920×1080，保留页面导航及上下文。配置截图在填入真实凭据之前拍摄。
+
+- 宿主实现已合入 `dev`：[6705dc0a](https://github.com/taichuy/1flowbase/commit/6705dc0a23ba125daaa86b130e85099b1e3e9359)；插件实现已合入官方插件仓库 `main`：[e4e8586b](https://github.com/taichuy/1flowbase-official-plugins/commit/e4e8586b8b538b9b378c8fe820b153bc05ff0133)。
+- [专项 CI](https://github.com/taichuy/1flowbase/actions/runs/39355993677)：93 项通过，包含认证契约、首次注册资料映射、并发账号重名、事务回滚、既有账号资料保护、OAuth 安全边界及入口动作。插件行为测试 8 项通过。
+- 本机实际验证：插件上传启用、模板创建、凭据保存与留空保留、整数年限校验、公共接口密钥隔离、公开域名跳转、浏览器绑定、取消与重放拒绝。
+- 真实 GitHub 授权及首次注册已由使用者完成。本文截图展示配置和登录入口，不包含个人密码、验证码或 OAuth 回调参数。资料映射修正已由上述真实 PostgreSQL 测试验证。
+- 本文演示的是开发安装包；正式分发状态请以[插件仓库 Releases](https://github.com/taichuy/1flowbase-official-plugins/releases)为准。源码合入不代表已发布兼容的宿主发行版。
