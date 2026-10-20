@@ -1,4 +1,4 @@
-# GitHub 一键登录
+# GitHub 登录与账号绑定
 
 [返回插件扩展](Plugin-Extensions-CN) · [插件源码](https://github.com/taichuy/1flowbase-official-plugins/tree/main/runtime-extensions/@taichuy/github-login)
 
@@ -31,17 +31,17 @@ API_AUTH_PUBLIC_ORIGIN=https://1flowbase.taichuy.cn
 
 ## 1. 安装并启用插件
 
-进入 **设置 → 扩展中心**，安装并启用 **GitHub 一键登录**。如果使用本机验证包，选择上传对应平台的 `.1flowbasepkg` 文件；正式发行包使用扩展中心的官方来源。
+进入 **设置 → 扩展中心**，安装并启用 **GitHub**。如果使用本机验证包，选择上传对应平台的 `.1flowbasepkg` 文件；正式发行包使用扩展中心的官方来源。
 
 安装和启用是两个步骤。启用后宿主会为该认证贡献准备精确执行权限，插件才能验证身份和使用宿主 HTTP 出口。
 
-本文验证的开发构建仍报告版本号 `0.5.7`，本机使用独立的 `0.1.0-dev.20261020.3` 验收包，通过正式上传和启用流程安装。该本地上传流程实际只要求确认自构建包的风险，没有出现版本兼容性确认。官方目录会依据插件声明的最低宿主版本检查兼容性；若使用已包含认证改动的开发构建，需先核对源码再处理其兼容性提示。普通已发行 `v0.5.7` 用户应升级宿主，确认提示不能替代缺失能力。
+本文验证的开发构建仍报告版本号 `0.5.7`，本机使用独立的 `0.1.0-dev.20261020.4` 验收包，通过正式上传和启用流程安装。该本地上传流程实际只要求确认自构建包的风险，没有出现版本兼容性确认。官方目录会依据插件声明的最低宿主版本检查兼容性；若使用已包含认证改动的开发构建，需先核对源码再处理其兼容性提示。普通已发行 `v0.5.7` 用户应升级宿主，确认提示不能替代缺失能力。
 
 ![扩展中心中的 GitHub 登录插件，完整 PC 页面](https://raw.githubusercontent.com/wiki/taichuy/1flowbase/assets/github-login/01-extension-center.png)
 
 ## 2. 从认证模板新建登录入口
 
-打开 **设置 → 认证中心**（`/settings/auth-center`），点击新建，认证类型选择 **GitHub 一键登录**，填写入口名称并保存。
+打开 **设置 → 认证中心**（`/settings/auth-center`），点击新建，认证类型选择 **GitHub**，填写入口名称并保存。
 
 ![认证中心选择 GitHub 登录模板，完整 PC 页面](https://raw.githubusercontent.com/wiki/taichuy/1flowbase/assets/github-login/02-create-entry.png)
 
@@ -59,15 +59,35 @@ API_AUTH_PUBLIC_ORIGIN=https://1flowbase.taichuy.cn
 
 插件默认关闭新用户注册。如果希望 GitHub 首次登录创建独立的本站账号，请明确开启“允许新用户注册”；新账号使用普通成员权限。已有账号则可以保持注册关闭，登录后主动绑定 GitHub。
 
-![GitHub 认证入口完整配置页面，填写真实凭据前截图](https://raw.githubusercontent.com/wiki/taichuy/1flowbase/assets/github-login/03-configuration.png)
+![GitHub 认证入口完整配置示例，客户端 ID 为示例值，密钥不回显](https://raw.githubusercontent.com/wiki/taichuy/1flowbase/assets/github-login/03-configuration.png)
 
-## 3. 已有账号先绑定 GitHub
+## 3. 管理个人登录方式
 
-如果已经有 1flowbase 账号，先用原有方式登录，进入 **个人中心 → 安全设置**，在外部账号绑定中点击 **绑定 GitHub**，按提示完成 GitHub 授权。
+进入 **个人中心 → 安全设置**（`/me/security`）。默认打开 **账号密码** 标签；启用的认证插件会声明自己的标签，例如 **GitHub**。同一插件的多个登录入口归在同一个标签内。
 
-![个人安全设置中的外部账号绑定，完整 PC 页面](https://raw.githubusercontent.com/wiki/taichuy/1flowbase/assets/github-login/04-link-account.png)
+![默认账号密码标签，完整 PC 页面](https://raw.githubusercontent.com/wiki/taichuy/1flowbase/assets/github-login/06-password-tab.png)
 
-绑定必须在同一次有效登录会话中完成。同一 GitHub 身份只能关联一个本地账号；绑定不会改变本地账号的角色或权限。复制登录入口也不会自动绑定任何用户。
+账号密码标签会说明是否已设置密码。GitHub 注册的新账号没有本地密码：点击使用已绑定 GitHub 验证身份，完成授权后回到本站，再设置并确认至少 8 个字符的新密码。验证仅对当前账号和当前浏览器会话有效，5 分钟内只能使用一次；完成设置后旧登录会话失效，需要重新登录。
+
+已有密码的账号仍通过输入原密码修改密码。仅有邮箱资料不代表已经设置密码。
+
+![GitHub 验证后首次设置密码，完整 PC 页面，未填写密码](https://raw.githubusercontent.com/wiki/taichuy/1flowbase/assets/github-login/07-first-password-verified.png)
+
+### 绑定已有账号
+
+如果已经有 1flowbase 账号，先用原有方式登录，打开 **GitHub** 标签，点击绑定入口，完成 GitHub 授权。首次 GitHub 注册则创建独立的本站账号，不按相同邮箱或用户名自动合并。
+
+GitHub 标签显示当前绑定状态、GitHub 账号、昵称、头像、个人主页及绑定时间。插件或入口停用后，历史绑定信息仍可见，但不能用它登录或验证身份。
+
+![个人安全设置中的 GitHub 标签，完整 PC 页面](https://raw.githubusercontent.com/wiki/taichuy/1flowbase/assets/github-login/04-link-account.png)
+
+### 解绑和恢复
+
+只有账号还保留另一种实际可用的登录方式，才允许解绑。GitHub 是唯一登录方式时，请先验证身份并设置密码，或绑定另一种可用方式。
+
+解绑会保留 GitHub 不可变身份与原本站账号的历史关联，并记录解绑时间。解绑后直接在登录页使用同一 GitHub，不会创建新用户，也不会静默恢复绑定。请通过另一种方式登录原本站账号，在 GitHub 标签点击 **恢复绑定**，再次完成该 GitHub 的授权。
+
+同一 GitHub 不能同时属于两个本站账号。如果绑定时提示冲突，可以切换本站账号或取消操作。账号迁移需要分别验证双方账号并明确确认；本批未提供跨账号迁移入口，也不会自动迁移角色、资源或合并账号。
 
 ## 4. 使用 GitHub 登录
 
@@ -82,7 +102,8 @@ API_AUTH_PUBLIC_ORIGIN=https://1flowbase.taichuy.cn
 | 当前情况 | 结果 |
 | --- | --- |
 | GitHub 身份已绑定本地账号 | 直接登录；不受首次注册开关和最低年限限制 |
-| 未绑定，关闭新用户注册 | 不创建账号；提示先登录已有账号并绑定 |
+| 历史已解绑的 GitHub 身份 | 不建新账号、不自动恢复；使用其他方式登录原账号后主动恢复绑定 |
+| 从未绑定，关闭新用户注册 | 不创建账号；提示先登录已有账号并绑定 |
 | 未绑定，开启注册且达到最低年限 | 使用已验证主邮箱创建普通成员和外部身份绑定 |
 | 未绑定，但未达到最低年限 | 拒绝首次注册并说明账号年龄要求 |
 | 未绑定，没有已验证主邮箱 | 提示先在 GitHub 验证主邮箱 |
@@ -121,7 +142,7 @@ OAuth 登录事务有效期为 10 分钟，并绑定发起授权的浏览器。�
 
 **邮箱相同，为什么没有直接登录原账号？**
 
-邮箱相同不代表用户允许账号合并。平台按 GitHub 不变的数字用户 ID 与认证连接解析身份，关联已有账号必须显式绑定。
+邮箱相同不代表用户允许账号合并。平台按宿主验证的插件身份命名空间、签发者及 GitHub 不变的数字用户 ID 解析身份；同一可信插件的不同认证连接共用该身份。关联已有账号必须显式绑定。
 
 **更改 GitHub 用户名是否会丢失绑定？**
 
@@ -137,12 +158,12 @@ GitHub 的公开名称是可自由修改的展示名称，会用于初始化昵�
 
 ## 实现与验证边界
 
-GitHub 插件负责授权 URL、token 兑换、GitHub 用户资料及账号年龄规则。宿主负责密钥加密、浏览器绑定、state 和 PKCE、一次性回调、内部用户事务、显式绑定以及正常会话签发。
+GitHub 插件负责授权 URL、token 兑换、GitHub 用户资料及账号年龄规则。宿主负责密钥加密、浏览器绑定、state 和 PKCE、一次性回调、内部用户事务、显式绑定、历史身份归属、最后可用登录方式保护、首次密码验证以及正常会话签发。绑定、解绑及恢复的身份和本地账号关联变化与审计日志在同一事务中提交。
 
-本文截图均来自实际浏览器，尺寸为 1920×1080，保留页面导航及上下文。配置截图在填入真实凭据之前拍摄。
+本文截图均来自实际浏览器，尺寸为 1920×1080，保留页面导航及上下文。配置截图中的客户端 ID 使用示例值，密钥未展示；截图时未保存这些演示改动。
 
-- 宿主实现已合入 `dev`：[6705dc0a](https://github.com/taichuy/1flowbase/commit/6705dc0a23ba125daaa86b130e85099b1e3e9359)；插件实现已合入官方插件仓库 `main`：[e4e8586b](https://github.com/taichuy/1flowbase-official-plugins/commit/e4e8586b8b538b9b378c8fe820b153bc05ff0133)。
-- [专项 CI](https://github.com/taichuy/1flowbase/actions/runs/39355993677)：93 项通过，包含认证契约、首次注册资料映射、并发账号重名、事务回滚、既有账号资料保护、OAuth 安全边界及入口动作。插件行为测试 8 项通过。
-- 本机实际验证：插件上传启用、模板创建、凭据保存与留空保留、整数年限校验、公共接口密钥隔离、公开域名跳转、浏览器绑定、取消与重放拒绝。
-- 真实 GitHub 授权及首次注册已由使用者完成。本文截图展示配置和登录入口，不包含个人密码、验证码或 OAuth 回调参数。资料映射修正已由上述真实 PostgreSQL 测试验证。
+- 宿主源码已合入并推送 `dev`：[b4324cae1](https://github.com/taichuy/1flowbase/commit/b4324cae125b4930243562007e27aae6d865112e)；插件源码已合入并推送 `main`：[8863ad3](https://github.com/taichuy/1flowbase-official-plugins/commit/8863ad3187813f99754737fb99f67684f8848e78)。
+- [后端专项 CI](https://github.com/taichuy/1flowbase/actions/runs/39367808472) 111 项通过；最终候选的后端源码与该 CI 一致。认证方式面板 10 项、既有登录与个人资料相关场景 21 项通过；插件行为测试 8 项通过。
+- 已实际完成 GitHub 新注册、资料读取、默认账号密码与 GitHub 标签、最后登录方式保护、GitHub 验证首次密码资格、退出后再次登录同一账号。没有替使用者设置或修改密码。
+- 解绑、恢复、跨连接身份归属、并发最后登录方式保护及审计回滚由真实 PostgreSQL 测试验证；首次密码写入和旧会话失效由受控 API 测试验证。高级跨账号迁移未提供自动入口。
 - 本文演示的是开发安装包；正式分发状态请以[插件仓库 Releases](https://github.com/taichuy/1flowbase-official-plugins/releases)为准。源码合入不代表已发布兼容的宿主发行版。

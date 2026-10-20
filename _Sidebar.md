@@ -35,7 +35,7 @@
 ## 插件扩展
 
 - [插件扩展总览](Plugin-Extensions-CN)
-- [GitHub 一键登录认证插件](Plugin-GitHub-Login-CN)
+- [GitHub 登录与账号绑定](Plugin-GitHub-Login-CN)
 - [新增模型供应商插件](Plugin-Model-Provider-CN)
 
 ## Engineering

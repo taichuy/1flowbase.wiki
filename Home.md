@@ -78,7 +78,7 @@ Use this when Claude Code or another agent client feels expensive, slow, or opaq
 面向插件开发者的中文指南：先选择扩展入口，再参考具体示例实现和验证。
 
 - [插件扩展总览：职责、治理边界与当前能力](Plugin-Extensions-CN)
-- [GitHub 一键登录认证插件](Plugin-GitHub-Login-CN)
+- [GitHub 登录与账号绑定](Plugin-GitHub-Login-CN)
 - [示例：新增模型供应商插件](Plugin-Model-Provider-CN)
 
 ## Engineering Notes

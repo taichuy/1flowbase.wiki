@@ -4,7 +4,7 @@
 
 | 文章 | 解决的问题 | 内容 |
 | --- | --- | --- |
-| [GitHub 一键登录认证插件](Plugin-GitHub-Login-CN) | 怎样增加一种登录方式，哪些职责归认证插件，哪些归宿主 | 受管认证插件的安装、配置、注册策略与账号绑定教程 |
+| [GitHub 登录与账号绑定](Plugin-GitHub-Login-CN) | 怎样增加一种登录方式，哪些职责归认证插件，哪些归宿主 | 受管认证插件的安装、配置、注册策略与账号绑定教程 |
 | [新增模型供应商插件](Plugin-Model-Provider-CN) | 新增大语言模型供应商要写哪些文件、实现哪些协议、如何打包验证 | 基于现有供应商实现与正式打包工具的开发指南 |
 
 模型供应商示例以宿主 [`2143c8d4`](https://github.com/taichuy/1flowbase/tree/2143c8d45676178b754376d6b8f4b552ad7a2b7d) 为代码基线。供应商示例另参考官方插件仓库 [`87c3468`](https://github.com/taichuy/1flowbase-official-plugins/tree/87c346866856c33bf7c728ab83155184d97710eb)。该示例基线日期：2026-09-09。GitHub 登录教程随认证插件的实际实现更新，具体宿主与插件版本见教程。
@@ -143,7 +143,7 @@ Hook 可以理解为宿主在这个操作中预留的回调位置：
 
 ## 延伸阅读与源码
 
-- [GitHub 一键登录认证插件](Plugin-GitHub-Login-CN)
+- [GitHub 登录与账号绑定](Plugin-GitHub-Login-CN)
 - [新增模型供应商插件](Plugin-Model-Provider-CN)
 - [请求架构与调用生命周期](Request-Architecture-and-Invocation-Lifecycle-CN)
 - [插件组合架构图（当前实现与覆盖边界）](Plugin-Composition-Architecture-CN)：包含原预期完成度、四张实现图和固定源码依据。
