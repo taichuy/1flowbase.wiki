@@ -67,11 +67,9 @@ API_AUTH_PUBLIC_ORIGIN=https://1flowbase.taichuy.cn
 
 ![默认账号密码标签，完整 PC 页面](https://raw.githubusercontent.com/wiki/taichuy/1flowbase/assets/github-login/06-password-tab.png)
 
-账号密码标签会说明是否已设置密码。GitHub 注册的新账号没有本地密码：点击使用已绑定 GitHub 验证身份，完成授权后回到本站，再设置并确认至少 8 个字符的新密码。验证仅对当前账号和当前浏览器会话有效，5 分钟内只能使用一次；完成设置后旧登录会话失效，需要重新登录。
+账号密码是宿主内置登录方式。该标签直接显示 **旧密码、新密码、确认新密码** 表单，校验旧密码后修改本站登录密码；成功后当前会话失效，需要重新登录。
 
-已有密码的账号仍通过输入原密码修改密码。仅有邮箱资料不代表已经设置密码。
-
-![GitHub 验证后首次设置密码，完整 PC 页面，未填写密码](https://raw.githubusercontent.com/wiki/taichuy/1flowbase/assets/github-login/07-first-password-verified.png)
+GitHub 登录与绑定在 **GitHub** 标签独立管理，账号密码表单不串联 GitHub 授权。仅通过 GitHub 注册、尚无本地密码的账号，当前不提供自助首次设置密码入口。
 
 ### 绑定已有账号
 
@@ -168,12 +166,12 @@ GitHub 的公开名称是可自由修改的展示名称，会用于初始化昵�
 
 ## 实现与验证边界
 
-GitHub 插件负责授权 URL、token 兑换、GitHub 用户资料及账号年龄规则。宿主负责密钥加密、浏览器绑定、state 和 PKCE、一次性回调、内部用户事务、显式绑定、历史身份归属、最后可用登录方式保护、首次密码验证以及正常会话签发。绑定、解绑及恢复的身份和本地账号关联变化与审计日志在同一事务中提交。
+GitHub 插件负责授权 URL、token 兑换、GitHub 用户资料及账号年龄规则。宿主负责密钥加密、浏览器绑定、state 和 PKCE、一次性回调、内部用户事务、显式绑定、历史身份归属、最后可用登录方式保护、本地密码校验以及正常会话签发。绑定、解绑及恢复的身份和本地账号关联变化与审计日志在同一事务中提交。
 
 本文截图均来自实际浏览器，尺寸为 1920×1080，保留页面导航及上下文。配置截图中的客户端 ID 使用示例值，密钥未展示；截图时未保存这些演示改动。
 
-- 宿主源码已合入并推送 `dev`：[b4324cae1](https://github.com/taichuy/1flowbase/commit/b4324cae125b4930243562007e27aae6d865112e)；插件源码已合入并推送 `main`：[8863ad3](https://github.com/taichuy/1flowbase-official-plugins/commit/8863ad3187813f99754737fb99f67684f8848e78)。
-- [后端专项 CI](https://github.com/taichuy/1flowbase/actions/runs/39367808472) 111 项通过；最终候选的后端源码与该 CI 一致。认证方式面板 10 项、既有登录与个人资料相关场景 21 项通过；插件行为测试 8 项通过。
-- 已实际完成 GitHub 新注册、资料读取、默认账号密码与 GitHub 标签、最后登录方式保护、GitHub 验证首次密码资格、退出后再次登录同一账号。没有替使用者设置或修改密码。
-- 解绑、恢复、跨连接身份归属、并发最后登录方式保护及审计回滚由真实 PostgreSQL 测试验证；首次密码写入和旧会话失效由受控 API 测试验证。高级跨账号迁移未提供自动入口。
+- 当前源码见[宿主 dev 分支](https://github.com/taichuy/1flowbase/tree/dev)与[官方插件 main 分支](https://github.com/taichuy/1flowbase-official-plugins/tree/main)。
+- [后端专项 CI](https://github.com/taichuy/1flowbase/actions/runs/39381667992) 114 项通过，包含认证 HTTP 并发读取与撤权、停用保护；插件行为测试 9 项通过。账号密码页面调整的前端验收覆盖旧密码必填、确认新密码、仅提交旧/新密码，以及外部认证加载失败时内置表单仍可使用。
+- 已实际完成 GitHub 新注册、资料读取、账号密码与 GitHub 分标签展示、最后登录方式保护、退出后再次登录同一账号。没有替使用者设置或修改密码。
+- 解绑、恢复、跨连接身份归属、并发最后登录方式保护及审计回滚由真实 PostgreSQL 测试验证。内置密码修改继续调用既有旧密码校验接口；本轮前端测试验证填写、提交及成功后的退出行为，没有改写后端密码策略。高级跨账号迁移未提供自动入口。
 - 本文演示的是开发安装包；正式分发状态请以[插件仓库 Releases](https://github.com/taichuy/1flowbase-official-plugins/releases)为准。源码合入不代表已发布兼容的宿主发行版。
