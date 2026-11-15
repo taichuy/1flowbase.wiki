@@ -43,7 +43,7 @@
 - [MCP tool-call checks (EN / 中文要点)](Three-Checks-Before-You-Let-an-Agent-Call-a-Tool)
 - 树状表接口与组织示例：[中文](Ordered-Tree-Tables-CN) / [English](Ordered-Tree-Tables)
 
-- [架构目录](Architecture-CN)
+- 架构分层与 crate 导航：[中文](Architecture-CN) / [English](Architecture)
 - [请求架构与调用生命周期](Request-Architecture-and-Invocation-Lifecycle-CN)
 - [事件生命周期与交付边界](Event-Lifecycle-CN) · [English](Event-Lifecycle)
 - [插件组合架构（当前实现与边界）](Plugin-Composition-Architecture-CN)

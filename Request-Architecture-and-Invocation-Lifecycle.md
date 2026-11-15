@@ -1,6 +1,6 @@
 # Request architecture and invocation lifecycle
 
-Repository source: [`533d8acfd`](https://github.com/taichuy/1flowbase/blob/533d8acfddb1ffdf01700d80a42ba649120a902e/docs/architecture/interface-lifecycle.en.md).
+Repository source: [`2cd98f7d6`](https://github.com/taichuy/1flowbase/blob/2cd98f7d614536d9c323fe5dafcf9b08472ea827/docs/architecture/interface-lifecycle.en.md).
 
 [中文](Request-Architecture-and-Invocation-Lifecycle-CN) · [Architecture](Architecture) · [Plugin composition](Plugin-Composition-Architecture)
 
@@ -33,11 +33,24 @@ Equivalent GUI/HTTP and MCP/WebMCP business intents use the same core permission
 
 Architecture invariants are separate from implementation coverage and candidate acceptance. Interface lifecycle contracts provide a foundation; opening plugin capabilities then requires evidence from actual declarations, loading, composition and execution. A controlled typed-plan test does not prove real plugin activation. A legitimate empty extension plan is not itself a defect.
 
-Crate ownership and allowed dependencies are maintained in [crates/AGENTS.md](https://github.com/taichuy/1flowbase/blob/533d8acfddb1ffdf01700d80a42ba649120a902e/api/crates/AGENTS.md), with Host rules in [api/AGENTS.md](https://github.com/taichuy/1flowbase/blob/533d8acfddb1ffdf01700d80a42ba649120a902e/api/AGENTS.md). Documentation synchronization does not authorize new runtime behavior, permissions or transaction semantics.
+Crate ownership and allowed dependencies are maintained in [crates/AGENTS.md](https://github.com/taichuy/1flowbase/blob/2cd98f7d614536d9c323fe5dafcf9b08472ea827/api/crates/AGENTS.md), with Host rules in [api/AGENTS.md](https://github.com/taichuy/1flowbase/blob/2cd98f7d614536d9c323fe5dafcf9b08472ea827/api/AGENTS.md). Documentation synchronization does not authorize new runtime behavior, permissions or transaction semantics.
 
 <a id="ingress-and-ownership"></a>
 
 ## Ingress and ownership
+
+### API compilation boundaries and the two Kernels
+
+See the [logical architecture and crate groups](Architecture#logical-layers) for the full responsibility map and the [API Cargo graph](Architecture#api-crate-dependencies) for package edges.
+
+- `api-server` remains the composition root. It binds one shared `Arc<ApiState>` and one Runtime Backend, then combines the actual Router, Endpoint Catalog, OpenAPI and frozen registry contributions.
+- The six domain crates below `api/crates/api/` own protocol adapters, typed handlers and their compiled route/catalog/OpenAPI contributions. They depend on `api-host-kernel` without depending on one another.
+- `api-host-kernel` is the shared HTTP Host library: state, middleware, errors/responses and stable Host contracts/handles. The invocation Kernel in `interface-runtime` is a separate responsibility and still depends only on `domain` internally.
+- Pure domain unit tests live with their canonical owner. Root cross-domain/HTTP tests retain the library and three private integration include roots with `api-test-selection`; splitting crates must not copy assertion bodies or remove test coverage.
+- This is source/compilation ownership inside the same API Host, not a new service per crate. Runtime workers remain owned by the existing Host.
+
+Owners and rules: [API crate boundaries](https://github.com/taichuy/1flowbase/blob/2cd98f7d614536d9c323fe5dafcf9b08472ea827/api/crates/api/AGENTS.md); concrete startup: [startup_assembly.rs](https://github.com/taichuy/1flowbase/blob/2cd98f7d614536d9c323fe5dafcf9b08472ea827/api/apps/api-server/src/internal/startup_assembly.rs).
+
 
 The actual Router and Endpoint Inventory are derived from the same route construction declarations. The composition root compiles the Effective Graph, activated authentication factories and typed handlers into a registry snapshot, then cross-checks mount, catalog, binding and protocol projections before publication. A second handwritten list cannot prove actual route coverage. Adapters stay static; requests do not construct new routes or splice execution plans.
 
@@ -59,7 +72,7 @@ These are disjoint endpoint categories, not a restriction to one Binding per Int
 
 HTTP/SSE/WebSocket and MCP/WebMCP retain their input, error and streaming contracts. WebMCP owns its outer lifecycle; downstream invocations are related by lineage and cannot finalize it on its behalf. A runtime worker is an execution target after Dispatch; a background worker or scheduler is an active caller. Their complete ingress set, System Principal and durable retry/ACK responsibilities require explicit ownership and evidence.
 
-Source entry points: [route assembly](https://github.com/taichuy/1flowbase/blob/533d8acfddb1ffdf01700d80a42ba649120a902e/api/apps/api-server/src/external_route_assembly.rs), [endpoint catalog](https://github.com/taichuy/1flowbase/blob/533d8acfddb1ffdf01700d80a42ba649120a902e/api/apps/api-server/src/external_endpoint_catalog.rs), [WebMCP interface](https://github.com/taichuy/1flowbase/blob/533d8acfddb1ffdf01700d80a42ba649120a902e/api/apps/api-server/src/routes/webmcp/interface.rs).
+Source entry points: [route assembly](https://github.com/taichuy/1flowbase/blob/2cd98f7d614536d9c323fe5dafcf9b08472ea827/api/crates/api/kernel/src/slices/console_contracts/external_route_assembly.rs), [endpoint catalog](https://github.com/taichuy/1flowbase/blob/2cd98f7d614536d9c323fe5dafcf9b08472ea827/api/crates/api/kernel/src/slices/console_contracts/external_endpoint_catalog.rs), [WebMCP interface](https://github.com/taichuy/1flowbase/blob/2cd98f7d614536d9c323fe5dafcf9b08472ea827/api/crates/api/mcp/src/routes/webmcp/interface.rs).
 
 <a id="contracts-and-identity"></a>
 
@@ -113,7 +126,7 @@ In-flight calls retain their snapshot. A dispatched target/generation cannot be 
 
 ## Execution and extensions
 
-Managed plugin permissions are defined by the [lifecycle permission table](https://github.com/taichuy/1flowbase/blob/533d8acfddb1ffdf01700d80a42ba649120a902e/docs/architecture/plugin-lifecycle-contracts.en.md#managed-interface-phase-permissions).
+Managed plugin permissions are defined by the [lifecycle permission table](https://github.com/taichuy/1flowbase/blob/2cd98f7d614536d9c323fe5dafcf9b08472ea827/docs/architecture/plugin-lifecycle-contracts.en.md#managed-interface-phase-permissions).
 
 ```text
 Resolve / confirm sealed Principal
@@ -211,7 +224,7 @@ Explicit business cancel API
 
 Disconnect does not automatically cancel business work, and business cancellation does not guarantee that a remote provider stops computing. This architecture does not add `response.cancel` to Responses WebSocket; explicit cancellation uses the existing Native API. Outbox lease/retry/deduplication/per-subscriber ACK and PluginData local idempotency remain with their respective owners, not an implicit global exactly-once guarantee.
 
-Sources: [finalization](https://github.com/taichuy/1flowbase/blob/533d8acfddb1ffdf01700d80a42ba649120a902e/api/crates/interface-runtime/src/finalization.rs), [stream ownership](https://github.com/taichuy/1flowbase/blob/533d8acfddb1ffdf01700d80a42ba649120a902e/api/crates/interface-runtime/src/stream.rs), [WebSocket bridge](https://github.com/taichuy/1flowbase/blob/533d8acfddb1ffdf01700d80a42ba649120a902e/api/apps/api-server/src/routes/application_public_api/responses_websocket/turn_bridge.rs).
+Sources: [finalization](https://github.com/taichuy/1flowbase/blob/2cd98f7d614536d9c323fe5dafcf9b08472ea827/api/crates/interface-runtime/src/finalization.rs), [stream ownership](https://github.com/taichuy/1flowbase/blob/2cd98f7d614536d9c323fe5dafcf9b08472ea827/api/crates/interface-runtime/src/stream.rs), [WebSocket bridge](https://github.com/taichuy/1flowbase/blob/2cd98f7d614536d9c323fe5dafcf9b08472ea827/api/crates/api/public-gateway/src/routes/application_public_api/responses_websocket/turn_bridge.rs).
 
 <a id="equivalence-and-evidence"></a>
 
@@ -227,8 +240,8 @@ Error matrices must execute each real request and check original errors, wire te
 
 Cargo exit success does not prove selected tests ran. A declared matrix does not prove online cases executed. Direct mock WebSocket evidence is not Gateway evidence; service tests are not HTTP/MCP authentication tests; controlled plans are not real plugin loading; a scoped pass is not full-repository, frontend, performance or exhaustive-input acceptance. Evidence records SHA, commands/scenarios, actual counts and artifacts. Reused evidence retains its original execution SHA and explains why relevant source/fixture/config changes do not invalidate it.
 
-Existing entry points include [HTTP/MCP paired fixtures](https://github.com/taichuy/1flowbase/blob/533d8acfddb1ffdf01700d80a42ba649120a902e/api/apps/api-server/src/_tests/interface_lifecycle_acceptance/create_pair.rs), [stream finalization](https://github.com/taichuy/1flowbase/blob/533d8acfddb1ffdf01700d80a42ba649120a902e/api/apps/api-server/src/routes/application_public_api/responses_websocket/tests/turn_finalization.rs), [online lifecycle](https://github.com/taichuy/1flowbase/blob/533d8acfddb1ffdf01700d80a42ba649120a902e/scripts/node/ai-gateway-concurrency/responses-websocket-acceptance/lifecycle.js) and [online error matrix](https://github.com/taichuy/1flowbase/blob/533d8acfddb1ffdf01700d80a42ba649120a902e/scripts/node/ai-gateway-concurrency/responses-websocket-acceptance/error-matrix.js). These are test locations, not claims that this documentation update reran them.
+Existing entry points include [HTTP/MCP paired fixtures](https://github.com/taichuy/1flowbase/blob/2cd98f7d614536d9c323fe5dafcf9b08472ea827/api/apps/api-server/src/_tests/interface_lifecycle_acceptance/create_pair.rs), [stream finalization](https://github.com/taichuy/1flowbase/blob/2cd98f7d614536d9c323fe5dafcf9b08472ea827/api/apps/api-server/src/routes/application_public_api/responses_websocket/tests/turn_finalization.rs), [online lifecycle](https://github.com/taichuy/1flowbase/blob/2cd98f7d614536d9c323fe5dafcf9b08472ea827/scripts/node/ai-gateway-concurrency/responses-websocket-acceptance/lifecycle.js) and [online error matrix](https://github.com/taichuy/1flowbase/blob/2cd98f7d614536d9c323fe5dafcf9b08472ea827/scripts/node/ai-gateway-concurrency/responses-websocket-acceptance/error-matrix.js). These are test locations, not claims that this documentation update reran them.
 
 ## AI Native traces and protocol diagnostics
 
-Mapping, AI Native and provider plugins retain their execution and translation responsibilities. Capture switches, completeness, semantic/raw readers and historical sources are maintained in [AI Gateway evidence](https://github.com/taichuy/1flowbase/blob/533d8acfddb1ffdf01700d80a42ba649120a902e/docs/architecture/ai-gateway-observation.en.md#ai-native-traces-and-protocol-diagnostics).
+Mapping, AI Native and provider plugins retain their execution and translation responsibilities. Capture switches, completeness, semantic/raw readers and historical sources are maintained in [AI Gateway evidence](https://github.com/taichuy/1flowbase/blob/2cd98f7d614536d9c323fe5dafcf9b08472ea827/docs/architecture/ai-gateway-observation.en.md#ai-native-traces-and-protocol-diagnostics).

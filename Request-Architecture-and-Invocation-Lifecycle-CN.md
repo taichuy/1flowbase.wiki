@@ -1,6 +1,6 @@
 # 请求架构与调用生命周期
 
-仓库维护源: [`533d8acfd`](https://github.com/taichuy/1flowbase/blob/533d8acfddb1ffdf01700d80a42ba649120a902e/docs/architecture/interface-lifecycle.md).
+仓库维护源: [`2cd98f7d6`](https://github.com/taichuy/1flowbase/blob/2cd98f7d614536d9c323fe5dafcf9b08472ea827/docs/architecture/interface-lifecycle.md).
 [原 Wiki 阶段记录](Archive-Request-Architecture-2026-10-10-CN)。
 
 [English](Request-Architecture-and-Invocation-Lifecycle)
@@ -35,15 +35,28 @@ flowchart LR
 ## 维护边界
 
 - 本文描述架构与不变量，不将某次 CI 通过写成所有接口、所有输入已验证。
-- 接口生命周期管理先提供统一契约；三级插件开放再验证真实声明、加载、组合与执行。受控 plan 测试不能替代真实插件装配，合法空计划也不是缺陷。
+- 接口生命周期管理先提供统一契约；插件贡献开放再验证真实声明、加载、组合与执行。受控 plan 测试不能替代真实插件装配，合法空计划也不是缺陷。
 - 当前实现查源码，候选覆盖查对应 Issue/Assembly Receipt/测试报告；旧 receipt 保留执行版本，不改写为当前验收结果。
-- 详细 crate owner 与依赖以 [crates/AGENTS.md](https://github.com/taichuy/1flowbase/blob/533d8acfddb1ffdf01700d80a42ba649120a902e/api/crates/AGENTS.md) 为准；宿主规则见 [api/AGENTS.md](https://github.com/taichuy/1flowbase/blob/533d8acfddb1ffdf01700d80a42ba649120a902e/api/AGENTS.md)。本文只解释边界，不复制完整目录表。
+- 详细 crate owner 与依赖以 [crates/AGENTS.md](https://github.com/taichuy/1flowbase/blob/2cd98f7d614536d9c323fe5dafcf9b08472ea827/api/crates/AGENTS.md) 为准；宿主规则见 [api/AGENTS.md](https://github.com/taichuy/1flowbase/blob/2cd98f7d614536d9c323fe5dafcf9b08472ea827/api/AGENTS.md)。本文只解释边界，不复制完整目录表。
 - 新增解释归入对应章节，保留目录导航，避免重复说明与任务日志。新增行为或改变权限/事务语义需单独定界，不能通过文档同步隐式批准。
 
 
 <a id="ingress-and-ownership"></a>
 
 ## 入口、装配与模块职责
+
+### API 编译边界与两个 Kernel
+
+完整职责导航见[逻辑架构与 crate 分组](Architecture-CN#logical-layers)，包间关系见[API Cargo 依赖图](Architecture-CN#api-crate-dependencies)。
+
+- `api-server` 仍是装配入口，绑定同一份共享 `Arc<ApiState>` 和一个 Runtime Backend，汇总真实 Router、Endpoint Catalog、OpenAPI 与冻结 Registry 贡献。
+- `api/crates/api/` 下六个域拥有协议适配器、typed Handler 和所属路由、Catalog、OpenAPI 的编译贡献；它们依赖 `api-host-kernel`，域间不建立 Cargo 依赖。
+- `api-host-kernel` 是共享 HTTP 宿主库，负责状态、中间件、错误与响应，以及稳定宿主契约/句柄；`interface-runtime` 中的调用内核是另一职责，其内部生产 crate 依赖仍只有 `domain`。
+- 纯域单元测试随 canonical owner；Root 的跨域和 HTTP 测试保留库与三个私有 integration include 根及 `api-test-selection`，拆分不复制断言正文或减少测试保护。
+- 这是同一 API 宿主内的源码与编译归属，不是每个 crate 新建一个服务；Runtime Worker 仍由既有 Host 管理。
+
+归属和规则见 [API crate 边界](https://github.com/taichuy/1flowbase/blob/2cd98f7d614536d9c323fe5dafcf9b08472ea827/api/crates/api/AGENTS.md)，真实启动见 [startup_assembly.rs](https://github.com/taichuy/1flowbase/blob/2cd98f7d614536d9c323fe5dafcf9b08472ea827/api/apps/api-server/src/internal/startup_assembly.rs)。
+
 
 ### 装配产生覆盖真值
 
@@ -76,14 +89,14 @@ Business Endpoint → exactly-one Binding → exactly-one Compiled Plan
 | Business | 业务授权策略、不变量、状态流转和事务意图 | 解析 Cookie/SSE/MCP transport |
 | Execution | SQL、存储、编排与窄 Runtime Port 的执行 | 重新定义业务权限或调用身份 |
 
-`api-server` 是 Composition Root：把声明与具体实现装配到稳定 typed ports。Kernel 调用这些 ports，并不因此依赖具体 service、Storage、Plugin Framework 或 Runtime Host。
+`api-server` 是 Composition Root：把声明与具体实现装配到稳定 typed ports。这里的调用 Kernel 指 `interface-runtime`；它调用这些 ports，并不因此依赖具体 service、Storage、Plugin Framework 或 Runtime Host。HTTP 宿主共享库 `api-host-kernel` 的依赖范围另由 crate owner 规则定义。
 
 ```mermaid
 flowchart LR
     IR["interface-runtime"] --> D["domain"]
 ```
 
-此图才表示该 crate 的内部直接依赖。完整 Cargo 边只维护在 [crate 职责表](https://github.com/taichuy/1flowbase/blob/533d8acfddb1ffdf01700d80a42ba649120a902e/api/crates/AGENTS.md)；不能把业务调用箭头误读成允许新增依赖。
+此图才表示该 crate 的内部直接依赖。完整 Cargo 边只维护在 [crate 职责表](https://github.com/taichuy/1flowbase/blob/2cd98f7d614536d9c323fe5dafcf9b08472ea827/api/crates/AGENTS.md)；不能把业务调用箭头误读成允许新增依赖。
 
 ### 多协议与嵌套调用
 
@@ -93,9 +106,9 @@ Runtime Worker 是 Dispatch 后的执行目标；Background Worker/Schedule 是�
 
 ### 源码入口
 
-- [external_route_assembly.rs](https://github.com/taichuy/1flowbase/blob/533d8acfddb1ffdf01700d80a42ba649120a902e/api/apps/api-server/src/external_route_assembly.rs)：挂载与 Inventory 同源构造。
-- [external_endpoint_catalog.rs](https://github.com/taichuy/1flowbase/blob/533d8acfddb1ffdf01700d80a42ba649120a902e/api/apps/api-server/src/external_endpoint_catalog.rs)：覆盖分类与发布校验。
-- [WebMCP interface](https://github.com/taichuy/1flowbase/blob/533d8acfddb1ffdf01700d80a42ba649120a902e/api/apps/api-server/src/routes/webmcp/interface.rs)：外层调用接入。
+- [external_route_assembly.rs](https://github.com/taichuy/1flowbase/blob/2cd98f7d614536d9c323fe5dafcf9b08472ea827/api/crates/api/kernel/src/slices/console_contracts/external_route_assembly.rs)：挂载与 Inventory 同源构造。
+- [external_endpoint_catalog.rs](https://github.com/taichuy/1flowbase/blob/2cd98f7d614536d9c323fe5dafcf9b08472ea827/api/crates/api/kernel/src/slices/console_contracts/external_endpoint_catalog.rs)：覆盖分类与发布校验。
+- [WebMCP interface](https://github.com/taichuy/1flowbase/blob/2cd98f7d614536d9c323fe5dafcf9b08472ea827/api/crates/api/mcp/src/routes/webmcp/interface.rs)：外层调用接入。
 
 
 <a id="contracts-and-identity"></a>
@@ -148,7 +161,7 @@ Dispatch-time：Attempt / Handler / Target / Artifact / Runtime / Worker generat
 
 在途调用保留旧快照，不混入新版本策略或实现。已 Dispatch 的 target/generation 不可覆盖；retry 使用新的 Attempt identity 与递增 ordinal。这是身份约束，不表示 Kernel 已实现 durable retry 调度或全历史聚合。
 
-源码：[authentication.rs](https://github.com/taichuy/1flowbase/blob/533d8acfddb1ffdf01700d80a42ba649120a902e/api/crates/interface-runtime/src/authentication.rs)；[公共类型入口](https://github.com/taichuy/1flowbase/blob/533d8acfddb1ffdf01700d80a42ba649120a902e/api/crates/interface-runtime/src/lib.rs)。
+源码：[authentication.rs](https://github.com/taichuy/1flowbase/blob/2cd98f7d614536d9c323fe5dafcf9b08472ea827/api/crates/interface-runtime/src/authentication.rs)；[公共类型入口](https://github.com/taichuy/1flowbase/blob/2cd98f7d614536d9c323fe5dafcf9b08472ea827/api/crates/interface-runtime/src/lib.rs)。
 
 
 <a id="execution-and-extensions"></a>
@@ -179,7 +192,7 @@ flowchart TB
 
 ### 阶段 owner
 
-受管插件的阶段权限以[生命周期权限表](https://github.com/taichuy/1flowbase/blob/533d8acfddb1ffdf01700d80a42ba649120a902e/docs/architecture/plugin-lifecycle-contracts.md#受管接口阶段权限)为准；下表说明 Kernel 阶段 owner。
+受管插件的阶段权限以[生命周期权限表](https://github.com/taichuy/1flowbase/blob/2cd98f7d614536d9c323fe5dafcf9b08472ea827/docs/architecture/plugin-lifecycle-contracts.md#受管接口阶段权限)为准；下表说明 Kernel 阶段 owner。
 
 | 阶段 | 责任 |
 | --- | --- |
@@ -250,7 +263,7 @@ Core deny 不可被 extension allow 恢复；拒绝后不运行 Handler。Defini
 
 每个进程保留不可变装配身份。导航、插件 operation 和模板 source 使用同一版本门禁：旧进程不能读取其他进程已应用的新版本模板并搭配旧后端执行。多节点门禁不承诺跨节点原子切换。编辑及启用/升级入口提示覆盖时机，业务配置、凭据和角色权限不属于模板覆盖范围。
 
-源码与局部规则：[interface-runtime/AGENTS.md](https://github.com/taichuy/1flowbase/blob/533d8acfddb1ffdf01700d80a42ba649120a902e/api/crates/interface-runtime/AGENTS.md)。
+源码与局部规则：[interface-runtime/AGENTS.md](https://github.com/taichuy/1flowbase/blob/2cd98f7d614536d9c323fe5dafcf9b08472ea827/api/crates/interface-runtime/AGENTS.md)。
 
 
 <a id="finalization-and-delivery"></a>
@@ -309,7 +322,7 @@ Completed 不等于 Projected；Projected 也不是客户端收到或 subscriber
 
 Outbox lease/retry/去重/每订阅者 ACK 与 PluginData 局部幂等归各自 owner；调用生命周期不自动提供全接口幂等或端到端 exactly-once。
 
-源码：[finalization.rs](https://github.com/taichuy/1flowbase/blob/533d8acfddb1ffdf01700d80a42ba649120a902e/api/crates/interface-runtime/src/finalization.rs)、[stream.rs](https://github.com/taichuy/1flowbase/blob/533d8acfddb1ffdf01700d80a42ba649120a902e/api/crates/interface-runtime/src/stream.rs)、[turn_bridge.rs](https://github.com/taichuy/1flowbase/blob/533d8acfddb1ffdf01700d80a42ba649120a902e/api/apps/api-server/src/routes/application_public_api/responses_websocket/turn_bridge.rs)。
+源码：[finalization.rs](https://github.com/taichuy/1flowbase/blob/2cd98f7d614536d9c323fe5dafcf9b08472ea827/api/crates/interface-runtime/src/finalization.rs)、[stream.rs](https://github.com/taichuy/1flowbase/blob/2cd98f7d614536d9c323fe5dafcf9b08472ea827/api/crates/interface-runtime/src/stream.rs)、[turn_bridge.rs](https://github.com/taichuy/1flowbase/blob/2cd98f7d614536d9c323fe5dafcf9b08472ea827/api/crates/api/public-gateway/src/routes/application_public_api/responses_websocket/turn_bridge.rs)。
 
 
 <a id="equivalence-and-evidence"></a>
@@ -357,11 +370,11 @@ Outbox lease/retry/去重/每订阅者 ACK 与 PluginData 局部幂等归各自 
 
 ### 维护与验证入口
 
-实现流程见 [backend-development](https://github.com/taichuy/1flowbase/blob/533d8acfddb1ffdf01700d80a42ba649120a902e/.agents/skills/backend-development/references/interface-lifecycle.md)，验收方法见 [qa-evaluation](https://github.com/taichuy/1flowbase/blob/533d8acfddb1ffdf01700d80a42ba649120a902e/.agents/skills/qa-evaluation/references/backend/interface-lifecycle-gate.md)。本文定义证明边界，不保存不断变化的全绿计数。
+实现流程见 [backend-development](https://github.com/taichuy/1flowbase/blob/2cd98f7d614536d9c323fe5dafcf9b08472ea827/.agents/skills/backend-development/references/interface-lifecycle.md)，验收方法见 [qa-evaluation](https://github.com/taichuy/1flowbase/blob/2cd98f7d614536d9c323fe5dafcf9b08472ea827/.agents/skills/qa-evaluation/references/backend/interface-lifecycle-gate.md)。本文定义证明边界，不保存不断变化的全绿计数。
 
-已有测试入口包括 [HTTP/MCP成对fixture](https://github.com/taichuy/1flowbase/blob/533d8acfddb1ffdf01700d80a42ba649120a902e/api/apps/api-server/src/_tests/interface_lifecycle_acceptance/create_pair.rs)、[流式收尾fixture](https://github.com/taichuy/1flowbase/blob/533d8acfddb1ffdf01700d80a42ba649120a902e/api/apps/api-server/src/routes/application_public_api/responses_websocket/tests/turn_finalization.rs)、[在线生命周期](https://github.com/taichuy/1flowbase/blob/533d8acfddb1ffdf01700d80a42ba649120a902e/scripts/node/ai-gateway-concurrency/responses-websocket-acceptance/lifecycle.js)和[在线错误矩阵](https://github.com/taichuy/1flowbase/blob/533d8acfddb1ffdf01700d80a42ba649120a902e/scripts/node/ai-gateway-concurrency/responses-websocket-acceptance/error-matrix.js)。这些路径用于定位测试，不表示本次文档整理重新执行了测试。
+已有测试入口包括 [HTTP/MCP成对fixture](https://github.com/taichuy/1flowbase/blob/2cd98f7d614536d9c323fe5dafcf9b08472ea827/api/apps/api-server/src/_tests/interface_lifecycle_acceptance/create_pair.rs)、[流式收尾fixture](https://github.com/taichuy/1flowbase/blob/2cd98f7d614536d9c323fe5dafcf9b08472ea827/api/apps/api-server/src/routes/application_public_api/responses_websocket/tests/turn_finalization.rs)、[在线生命周期](https://github.com/taichuy/1flowbase/blob/2cd98f7d614536d9c323fe5dafcf9b08472ea827/scripts/node/ai-gateway-concurrency/responses-websocket-acceptance/lifecycle.js)和[在线错误矩阵](https://github.com/taichuy/1flowbase/blob/2cd98f7d614536d9c323fe5dafcf9b08472ea827/scripts/node/ai-gateway-concurrency/responses-websocket-acceptance/error-matrix.js)。这些路径用于定位测试，不表示本次文档整理重新执行了测试。
 
 
 ## AI Native 调用轨迹与协议诊断
 
-映射协议层、AI Native 与供应商插件保持各自职责；日志采集不迁移执行或翻译职责。采集开关、完整性、语义/原始协议读取与历史来源的契约统一见 [AI Gateway 执行证据](https://github.com/taichuy/1flowbase/blob/533d8acfddb1ffdf01700d80a42ba649120a902e/docs/architecture/ai-gateway-observation.md#ai-native-调用轨迹与协议诊断)。
+映射协议层、AI Native 与供应商插件保持各自职责；日志采集不迁移执行或翻译职责。采集开关、完整性、语义/原始协议读取与历史来源的契约统一见 [AI Gateway 执行证据](https://github.com/taichuy/1flowbase/blob/2cd98f7d614536d9c323fe5dafcf9b08472ea827/docs/architecture/ai-gateway-observation.md#ai-native-调用轨迹与协议诊断)。
