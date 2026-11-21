@@ -1,5 +1,7 @@
 # 快速接入：让本地 Agent 通过 MCP 接管 1flowbase
 
+[English version](Quickstart-Local-Agent-MCP)
+
 你可以把 1flowbase 暴露为一个远程 HTTP MCP 服务器，交给本地 Agent（Codex CLI、Codex App、Claude Code、OpenCode 或任意支持 HTTP MCP 的客户端）直接发现并调用工作区内的能力。
 
 ```text

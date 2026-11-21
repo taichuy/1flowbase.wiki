@@ -4,7 +4,7 @@
 
 ## Quickstart
 
-- [本地 Agent 通过 MCP 接管 1flowbase（中文）](Quickstart-Local-Agent-MCP-CN)
+- Local Agent MCP quickstart: [中文](Quickstart-Local-Agent-MCP-CN) / [EN](Quickstart-Local-Agent-MCP)
 - Aliyun deployment: [中文](Docker-Aliyun-Deployment-CN) / [EN](Docker-Aliyun-Deployment)
 
 - [Install / upgrade](https://github.com/taichuy/1flowbase#installation-or-upgrade)
