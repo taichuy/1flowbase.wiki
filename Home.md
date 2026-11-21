@@ -14,6 +14,7 @@ Agent client -> one virtual model endpoint -> workflow -> trace / tokens / cost 
 
 | Goal | Read this first |
 | --- | --- |
+| Let a local Agent (Codex / Claude Code / OpenCode) take over 1flowbase via MCP | [快速接入：本地 Agent 通过 MCP 接管 1flowbase（中文）](Quickstart-Local-Agent-MCP-CN) |
 | Connect ChatGPT to MCP using an API key | [English guide](ChatGPT-MCP-API-Key-Authorization) / [中文指南](ChatGPT-MCP-API-Key-Authorization-CN) |
 | Sync local Codex / Claude Code logs to 1flowbase | [Agent Logs 本地日志采集教程（中文）](Agent-Logs-Local-Agents-CN) |
 | Exchange native and collected application logs with Langfuse or send OpenLIT traces | [English guide](Agent-Logs-OTLP-and-Langfuse) / [中文教程](Agent-Logs-OTLP-and-Langfuse-CN) |
