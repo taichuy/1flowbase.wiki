@@ -6,6 +6,10 @@
 
 你可以继续使用现有的 Codex、Claude Code 模型配置，在运行它们的电脑上安装采集器，将会话、用户输入、回答、工具调用和来源提供的 Token 同步到 1flowbase。日志采集不要求把模型请求切换到 1flowbase 网关。
 
+**接入网关之前的对话还能查吗？** 可以，前提是本机还留着对应的会话文件。想先看看怎么查，可以在[模拟会话里试搜「周五」](https://1flowbase.taichuy.com/zh/docs/agent-logs-local/?utm_source=github&utm_medium=wiki&utm_campaign=history_import&utm_content=local_logs_zh#session-demo)。第 2 行和第 4 行各有一条匹配的回答。这个练习无需安装采集器，也不用上传自己的文件。
+
+需要团队一起查旧记录时，先确认哪些会话允许上传、谁能查看、保留多久，再按第 6 节用 `import` 导入。网关的外发脱敏规则不会自动处理采集器上传的原始会话。导入可以保留客户端记录，无法补出当时的网关路由和重试细节。参见[历史导入的讨论与实现说明](https://github.com/taichuy/1flowbase/issues/2282#issuecomment-6134881491)。
+
 ```text
 本地 Codex / Claude Code
         │ 原生 Hook 触发，读取当前会话增量
